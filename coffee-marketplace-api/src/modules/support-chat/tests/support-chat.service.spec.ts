@@ -442,6 +442,34 @@ describe('SupportChatService', () => {
       expect(userMessage?.content).toContain('"availability": "موجود"');
     });
 
+    it('should prevent available stock from becoming negative when reserved stock exceeds total stock', async () => {
+      const overReservedProduct = createProduct({
+        title: 'قهوه عربیکا',
+        inventory: {
+          stock: 5,
+          reservedStock: 8,
+        } as Product['inventory'],
+      });
+
+      productServiceMock.findAllForSupportChat.mockResolvedValue([
+        overReservedProduct,
+      ]);
+
+      await service.sendMessage(
+        'چه محصولاتی در فروشگاه هست؟',
+        undefined,
+        authenticatedUser,
+      );
+
+      const userMessage = getCustomerMessage();
+
+      // Available stock must never be negative, even when reservations exceed stock.
+      expect(userMessage?.content).toContain('"stock": 5');
+      expect(userMessage?.content).toContain('"reservedStock": 8');
+      expect(userMessage?.content).toContain('"availableStock": 0');
+      expect(userMessage?.content).toContain('"availability": "ناموجود"');
+    });
+
     it('should treat missing inventory as unknown availability', async () => {
       const productWithoutInventory = createProduct({
         title: 'قهوه ترک',
