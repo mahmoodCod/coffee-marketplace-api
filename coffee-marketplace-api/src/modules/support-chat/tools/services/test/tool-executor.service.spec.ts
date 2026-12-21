@@ -279,6 +279,35 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
 
+    it('should reject multibyte UTF-8 outputs larger than 32 KB', async () => {
+      // Create an output containing multibyte Persian characters.
+      const expectedResult = {
+        data: 'ق'.repeat(11_000),
+      };
+
+      const serializedResult = JSON.stringify(expectedResult);
+
+      // Character count remains below 32 KB.
+      expect(serializedResult.length).toBeLessThan(32 * 1024);
+
+      // Actual UTF-8 byte size exceeds the configured output limit.
+      expect(Buffer.byteLength(serializedResult, 'utf8')).toBeGreaterThan(
+        32 * 1024,
+      );
+
+      validTool.execute.mockResolvedValue(expectedResult);
+
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+
+      // Oversized output must be rejected after tool execution.
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
+
     it('should accept outputs exactly at the 32 KB size limit', async () => {
       // Create a serialized JSON result whose exact size is 32 KB.
       // The JSON wrapper {"data":""} occupies 11 ASCII bytes.
