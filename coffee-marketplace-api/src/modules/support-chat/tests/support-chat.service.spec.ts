@@ -1189,5 +1189,100 @@ describe('SupportChatService', () => {
 
       expect(result.reply).toBe('قهوه عربیکا و روبوستا در فروشگاه بررسی شدند.');
     });
+
+    it('should preserve the assistant tool call message in the next AI request', async () => {
+      const toolCallId = 'call_search_products_history_001';
+
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: toolCallId,
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse('نتیجه جستجوی قهوه عربیکا دریافت شد.'),
+        );
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [
+          {
+            title: 'قهوه عربیکا',
+            price: 250000,
+          },
+        ],
+      });
+
+      await service.sendMessage('سلام', undefined, authenticatedUser);
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string | null;
+          tool_calls?: Array<{
+            id: string;
+            type: string;
+            function: {
+              name: string;
+              arguments: string;
+            };
+          }>;
+        }>;
+      };
+
+      const assistantToolCallMessage = secondAiRequest.messages.find(
+        (message) =>
+          message.role === 'assistant' &&
+          message.tool_calls?.some((toolCall) => toolCall.id === toolCallId),
+      );
+
+      expect(assistantToolCallMessage).toBeDefined();
+
+      expect(assistantToolCallMessage?.tool_calls?.[0]).toMatchObject({
+        id: toolCallId,
+        type: 'function',
+        function: {
+          name: 'search_products',
+          arguments: JSON.stringify({
+            query: 'قهوه عربیکا',
+          }),
+        },
+      });
+
+      // The matching tool result must follow the assistant tool call.
+      const assistantIndex = secondAiRequest.messages.indexOf(
+        assistantToolCallMessage!,
+      );
+
+      const toolMessageIndex = secondAiRequest.messages.findIndex(
+        (message) =>
+          message.role === 'tool' && message.content?.includes('قهوه عربیکا'),
+      );
+
+      expect(toolMessageIndex).toBeGreaterThan(assistantIndex);
+    });
   });
 });
