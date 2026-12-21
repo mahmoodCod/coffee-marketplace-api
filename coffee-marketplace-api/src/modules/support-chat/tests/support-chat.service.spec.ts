@@ -292,6 +292,59 @@ describe('SupportChatService', () => {
       expect(result.conversationId).toBe(conversationId);
     });
 
+    it('should prevent executing tools beyond three tool rounds', async () => {
+      const createToolCallResponse = (round: number) => ({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: `call_search_products_round_${round}`,
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: `قهوه دور ${round}`,
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      });
+
+      aiCreateSpy
+        .mockResolvedValueOnce(createToolCallResponse(1) as never)
+        .mockResolvedValueOnce(createToolCallResponse(2) as never)
+        .mockResolvedValueOnce(createToolCallResponse(3) as never)
+        .mockResolvedValueOnce(createToolCallResponse(4) as never)
+        .mockResolvedValueOnce(mockAiResponse('پاسخ نهایی آزمایشی'));
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 0,
+        products: [],
+      });
+
+      await service.sendMessage('سلام', undefined, authenticatedUser);
+
+      // Only three rounds of tool execution should be allowed.
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(3);
+
+      // The fourth tool-call response must not trigger another execution.
+      expect(toolExecutorMock.execute).not.toHaveBeenCalledWith(
+        'search_products',
+        expect.stringContaining('دور 4'),
+      );
+
+      // Three tool rounds, one rejected tool-call response, and one final response.
+      expect(aiCreateSpy).toHaveBeenCalledTimes(5);
+    });
+
     it('should not expose internal product UUIDs in the AI context', async () => {
       const product = createProduct({
         id: '750e8400-e29b-41d4-a716-446655440000',
