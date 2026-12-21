@@ -1022,5 +1022,72 @@ describe('SupportChatService', () => {
         'در حال حاضر امکان انجام این درخواست وجود ندارد.',
       );
     });
+
+    it('should safely handle invalid JSON tool arguments', async () => {
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_invalid_arguments_001',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: '{"query": ',
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse('متأسفانه پردازش درخواست شما امکان‌پذیر نشد.'),
+        );
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: false,
+        error: 'Invalid JSON arguments',
+      });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledWith(
+        'search_products',
+        '{"query": ',
+      );
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string;
+          tool_call_id?: string;
+        }>;
+      };
+
+      const toolMessage = secondAiRequest.messages.find(
+        (message) =>
+          message.role === 'tool' &&
+          message.tool_call_id === 'call_invalid_arguments_001',
+      );
+
+      expect(toolMessage).toBeDefined();
+      expect(toolMessage?.content).toContain('"success":false');
+
+      expect(result.reply).toBe('متأسفانه پردازش درخواست شما امکان‌پذیر نشد.');
+    });
   });
 });
