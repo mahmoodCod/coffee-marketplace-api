@@ -292,6 +292,72 @@ describe('SupportChatService', () => {
       expect(result.conversationId).toBe(conversationId);
     });
 
+    it('should pass tool execution failures to the AI model', async () => {
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_search_products_failure',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse('در حال حاضر امکان جستجوی محصولات وجود ندارد.'),
+        );
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: false,
+        error: 'Tool execution failed',
+      });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(1);
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string;
+          tool_call_id?: string;
+        }>;
+      };
+
+      const toolMessage = secondAiRequest.messages.find(
+        (message) =>
+          message.role === 'tool' &&
+          message.tool_call_id === 'call_search_products_failure',
+      );
+
+      expect(toolMessage).toBeDefined();
+      expect(toolMessage?.content).toContain('"success":false');
+      expect(toolMessage?.content).toContain('Tool execution failed');
+
+      expect(result.reply).toBe('در حال حاضر امکان جستجوی محصولات وجود ندارد.');
+    });
+
     it('should prevent executing tools beyond three tool rounds', async () => {
       const createToolCallResponse = (round: number) => ({
         choices: [
