@@ -136,6 +136,30 @@ describe('ToolExecutorService', () => {
     });
   });
 
+  describe('validator caching', () => {
+    it('should compile a tool schema only once across multiple executions', async () => {
+      // Spy on Ajv compilation to verify that compiled validators are reused.
+      const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+      validTool.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+      });
+
+      const arguments_ = JSON.stringify({ query: 'arabica' });
+
+      // Execute the same registered tool twice.
+      await service.execute('search_products', arguments_);
+      await service.execute('search_products', arguments_);
+
+      // The schema should be compiled only during the first execution.
+      expect(compileSpy).toHaveBeenCalledTimes(1);
+
+      // Both executions should reach the tool implementation.
+      expect(validTool.execute).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('tool execution', () => {
     it('should execute a valid tool and return its result', async () => {
       // Arrange a successful tool response.
