@@ -15,9 +15,9 @@ describe('TypeOrmConversationRepository', () => {
     delete: jest.Mock;
   };
 
-  const createdAt = new Date('2026-12-01T10:00:00.000Z');
-  const updatedAt = new Date('2026-12-01T11:00:00.000Z');
-  const expiresAt = new Date('2026-12-02T10:00:00.000Z');
+  const createdAt = new Date('2099-12-01T10:00:00.000Z');
+  const updatedAt = new Date('2099-12-01T11:00:00.000Z');
+  const expiresAt = new Date('2099-12-02T10:00:00.000Z');
 
   const guestOwner: ConversationOwner = {
     type: 'guest',
