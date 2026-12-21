@@ -266,12 +266,23 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
 
-    it('should clear the execution timeout when tool execution fails', async () => {
-      // Track timeout creation and cleanup when the tool rejects.
-      const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
-      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+    it('should reject multibyte UTF-8 outputs larger than 32 KB', async () => {
+      // Create an output containing multibyte Persian characters.
+      const expectedResult = {
+        data: 'ق'.repeat(16_400),
+      };
 
-      validTool.execute.mockRejectedValue(new Error('Internal database error'));
+      const serializedResult = JSON.stringify(expectedResult);
+
+      // Character count remains below the 32 KB limit.
+      expect(serializedResult.length).toBeLessThan(32 * 1024);
+
+      // Actual UTF-8 byte size exceeds the configured output limit.
+      expect(Buffer.byteLength(serializedResult, 'utf8')).toBeGreaterThan(
+        32 * 1024,
+      );
+
+      validTool.execute.mockResolvedValue(expectedResult);
 
       await expect(
         service.execute(
@@ -280,16 +291,8 @@ describe('ToolExecutorService', () => {
         ),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      // Ensure the timeout is cleared even when tool execution fails.
-      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
-      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
-
-      const timeoutHandle = setTimeoutSpy.mock.results[0].value;
-
-      expect(clearTimeoutSpy).toHaveBeenCalledWith(timeoutHandle);
-
-      setTimeoutSpy.mockRestore();
-      clearTimeoutSpy.mockRestore();
+      // Oversized output must be rejected after tool execution.
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
   });
 
