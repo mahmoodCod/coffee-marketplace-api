@@ -226,6 +226,33 @@ describe('ToolExecutorService', () => {
       });
     });
 
+    it('should clear the execution timeout after successful completion', async () => {
+      // Track timeout creation and cleanup to prevent lingering timers.
+      const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+
+      validTool.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+      });
+
+      await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Ensure the executor created and subsequently cleared its timeout.
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+
+      const timeoutHandle = setTimeoutSpy.mock.results[0].value;
+
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(timeoutHandle);
+
+      setTimeoutSpy.mockRestore();
+      clearTimeoutSpy.mockRestore();
+    });
+
     it('should convert tool execution errors into internal server errors', async () => {
       // Simulate an internal failure inside the tool implementation.
       validTool.execute.mockRejectedValue(new Error('Internal database error'));
