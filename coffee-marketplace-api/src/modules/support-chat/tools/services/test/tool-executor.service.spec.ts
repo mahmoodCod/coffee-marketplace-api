@@ -212,6 +212,29 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
 
+    it('should accept outputs exactly at the 32 KB size limit', async () => {
+      // Create a serialized JSON result whose exact size is 32 KB.
+      // The JSON wrapper {"data":""} occupies 11 ASCII bytes.
+      const expectedResult = {
+        data: 'a'.repeat(32 * 1024 - 11),
+      };
+
+      const serializedResult = JSON.stringify(expectedResult);
+
+      expect(Buffer.byteLength(serializedResult, 'utf8')).toBe(32 * 1024);
+
+      validTool.execute.mockResolvedValue(expectedResult);
+
+      const result = await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Verify that a boundary-sized result is accepted without modification.
+      expect(result).toEqual(expectedResult);
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
+
     it('should reject undefined outputs', async () => {
       // Undefined cannot be represented as a valid standalone JSON result.
       validTool.execute.mockResolvedValue(undefined);
