@@ -324,6 +324,87 @@ describe('SupportChatService', () => {
       expect(userMessage?.content).not.toContain(product.id);
     });
 
+    it('should remove internal product IDs from tool results sent to the AI model', async () => {
+      const internalProductId = '750e8400-e29b-41d4-a716-446655440000';
+
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_search_products_001',
+                  type: 'function',
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      const finalResponse = mockAiResponse('قهوه عربیکا در فروشگاه موجود است.');
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(finalResponse);
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        productIds: [internalProductId],
+        products: [
+          {
+            id: internalProductId,
+            title: 'قهوه عربیکا',
+            price: 250000,
+          },
+        ],
+      });
+
+      await service.sendMessage(
+        'سلام، لطفاً قهوه عربیکا را جستجو کن',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string;
+          tool_call_id?: string;
+        }>;
+      };
+
+      const toolMessage = secondAiRequest.messages.find(
+        (item) =>
+          item.role === 'tool' &&
+          item.tool_call_id === 'call_search_products_001',
+      );
+
+      expect(toolMessage).toBeDefined();
+
+      // Internal product IDs must not be included in the tool response sent to AI.
+      expect(toolMessage?.content).not.toContain(internalProductId);
+
+      // Customer-safe tool information must remain available to the AI model.
+      expect(toolMessage?.content).toContain('قهوه عربیکا');
+      expect(toolMessage?.content).toContain('"success":true');
+      expect(toolMessage?.content).toContain('"count":1');
+
+      expect(toolMessage?.content).not.toContain('"productIds"');
+    });
+
     it('should create a conversation when the client does not provide one', async () => {
       await service.sendMessage('سلام', undefined, authenticatedUser);
 
