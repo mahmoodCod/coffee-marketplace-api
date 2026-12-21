@@ -1,5 +1,5 @@
-import { SupportTool } from '../interfaces/support-tool.interface';
-import { ToolRegistryService } from './tool-registry.service';
+import { SupportTool } from '../../interfaces/support-tool.interface';
+import { ToolRegistryService } from '../tool-registry.service';
 
 describe('ToolRegistryService', () => {
   let service: ToolRegistryService;

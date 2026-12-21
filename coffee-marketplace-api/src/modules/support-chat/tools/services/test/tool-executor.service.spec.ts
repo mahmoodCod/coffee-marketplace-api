@@ -4,8 +4,8 @@ import {
   NotFoundException,
   RequestTimeoutException,
 } from '@nestjs/common';
-import { ToolExecutorService } from './tool-executor.service';
-import { ToolRegistryService } from './tool-registry.service';
+import { ToolExecutorService } from '../tool-executor.service';
+import { ToolRegistryService } from '../tool-registry.service';
 
 describe('ToolExecutorService', () => {
   let service: ToolExecutorService;

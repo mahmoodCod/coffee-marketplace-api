@@ -1,6 +1,6 @@
-import { ToolRegistryService } from '../../tools/services/tool-registry.service';
-import { SearchProductsTool } from '../search-products.tool';
-import { SupportChatToolsBootstrap } from '../support-chat-tools.bootstrap';
+import { ToolRegistryService } from '../tool-registry.service';
+import { SearchProductsTool } from '../../search-products.tool';
+import { SupportChatToolsBootstrap } from '../../support-chat-tools.bootstrap';
 
 describe('SupportChatToolsBootstrap', () => {
   let bootstrap: SupportChatToolsBootstrap;

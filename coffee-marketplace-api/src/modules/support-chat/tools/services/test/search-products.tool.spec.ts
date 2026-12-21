@@ -1,5 +1,5 @@
-import { ProductService } from '../../../products/services/product.service';
-import { SearchProductsTool } from '../search-products.tool';
+import { ProductService } from '../../../../products/services/product.service';
+import { SearchProductsTool } from '../../search-products.tool';
 
 describe('SearchProductsTool', () => {
   let tool: SearchProductsTool;
