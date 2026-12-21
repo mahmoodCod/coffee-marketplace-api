@@ -952,5 +952,75 @@ describe('SupportChatService', () => {
         service.sendMessage('سلام', undefined, authenticatedUser),
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
+
+    it('should handle unknown tool execution requests safely', async () => {
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_unknown_tool_001',
+                  type: 'function' as const,
+                  function: {
+                    name: 'unknown_tool',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse('در حال حاضر امکان انجام این درخواست وجود ندارد.'),
+        );
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: false,
+        error: 'Unknown tool',
+      });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledWith(
+        'unknown_tool',
+        expect.any(String),
+      );
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string;
+          tool_call_id?: string;
+        }>;
+      };
+
+      const toolMessage = secondAiRequest.messages.find(
+        (message) =>
+          message.role === 'tool' &&
+          message.tool_call_id === 'call_unknown_tool_001',
+      );
+
+      expect(toolMessage).toBeDefined();
+      expect(toolMessage?.content).toContain('"success":false');
+      expect(result.reply).toBe(
+        'در حال حاضر امکان انجام این درخواست وجود ندارد.',
+      );
+    });
   });
 });
