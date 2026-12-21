@@ -568,6 +568,60 @@ describe('SupportChatService', () => {
       expect(aiCreateSpy).toHaveBeenCalledTimes(2);
     });
 
+    it('should provide registered tool definitions to the AI model', async () => {
+      const registeredTools = [
+        {
+          type: 'function',
+          function: {
+            name: 'search_products',
+            description: 'Search active products in the marketplace.',
+            parameters: {
+              type: 'object',
+              properties: {
+                query: {
+                  type: 'string',
+                  description: 'The customer product search query.',
+                },
+              },
+              required: ['query'],
+              additionalProperties: false,
+            },
+          },
+        },
+      ];
+
+      toolRegistryMock.getDefinitions.mockReturnValue(registeredTools);
+
+      aiCreateSpy.mockResolvedValueOnce(
+        mockAiResponse('سلام، چطور می‌توانم کمکتان کنم؟'),
+      );
+
+      await service.sendMessage('سلام', undefined, authenticatedUser);
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(1);
+
+      const aiRequest = aiCreateSpy.mock.calls[0][0] as {
+        tools?: Array<{
+          type: string;
+          function: {
+            name: string;
+            description: string;
+            parameters: {
+              properties: Record<string, unknown>;
+            };
+          };
+        }>;
+      };
+
+      expect(aiRequest.tools).toEqual(registeredTools);
+
+      expect(aiRequest.tools?.[0].function.name).toBe('search_products');
+
+      expect(
+        aiRequest.tools?.[0].function.parameters.properties,
+      ).toHaveProperty('query');
+    });
+
     it('should create a conversation when the client does not provide one', async () => {
       await service.sendMessage('سلام', undefined, authenticatedUser);
 
