@@ -19,6 +19,9 @@ export class ToolExecutorService {
   // Maximum serialized output size allowed for a support tool.
   private readonly MAX_TOOL_OUTPUT_BYTES = 32 * 1024;
 
+  // Maximum serialized argument size allowed for a support tool.
+  private readonly MAX_TOOL_ARGUMENT_BYTES = 8 * 1024;
+
   private readonly ajv = new Ajv({
     allErrors: true,
     strict: true,
@@ -41,6 +44,19 @@ export class ToolExecutorService {
 
     if (!tool) {
       throw new NotFoundException(`Tool "${toolName}" is not registered.`);
+    }
+
+    // Reject oversized arguments before parsing the JSON payload.
+    const argumentSize = Buffer.byteLength(rawArguments, 'utf8');
+
+    if (argumentSize > this.MAX_TOOL_ARGUMENT_BYTES) {
+      this.logger.warn(
+        `Tool "${toolName}" received oversized arguments: ${argumentSize} bytes.`,
+      );
+
+      throw new BadRequestException(
+        'The tool arguments exceeded the allowed size.',
+      );
     }
 
     // Parse the JSON arguments returned by the AI model.

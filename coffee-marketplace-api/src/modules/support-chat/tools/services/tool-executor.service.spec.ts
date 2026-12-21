@@ -1,0 +1,214 @@
+import {
+  BadRequestException,
+  InternalServerErrorException,
+  NotFoundException,
+  RequestTimeoutException,
+} from '@nestjs/common';
+import { ToolExecutorService } from './tool-executor.service';
+import { ToolRegistryService } from './tool-registry.service';
+
+describe('ToolExecutorService', () => {
+  let service: ToolExecutorService;
+
+  // Mock the tool registry to isolate executor behavior from other services.
+  const mockToolRegistry = {
+    get: jest.fn(),
+  };
+
+  // Define a valid tool schema used by argument validation tests.
+  const validTool = {
+    name: 'search_products',
+    description: 'Search marketplace products.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          minLength: 1,
+        },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    execute: jest.fn(),
+  };
+
+  beforeEach(() => {
+    // Reset mocks before each test to prevent state leakage.
+    jest.clearAllMocks();
+
+    service = new ToolExecutorService(
+      mockToolRegistry as unknown as ToolRegistryService,
+    );
+
+    // Register the valid mock tool by default.
+    mockToolRegistry.get.mockReturnValue(validTool);
+  });
+
+  afterEach(() => {
+    // Restore real timers to avoid affecting unrelated tests.
+    jest.useRealTimers();
+  });
+
+  describe('tool registration', () => {
+    it('should reject an unregistered tool', async () => {
+      // Simulate a tool name that does not exist in the registry.
+      mockToolRegistry.get.mockReturnValue(undefined);
+
+      await expect(
+        service.execute('unknown_tool', '{}'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('argument validation', () => {
+    it('should reject invalid JSON arguments', async () => {
+      // Ensure malformed JSON is rejected before tool execution.
+      await expect(
+        service.execute('search_products', '{invalid-json'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should reject non-object arguments', async () => {
+      // Tool arguments must be JSON objects, not arrays or primitive values.
+      await expect(
+        service.execute('search_products', '["coffee"]'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should reject arguments that do not match the schema', async () => {
+      // The query property must be a string according to the tool schema.
+      await expect(
+        service.execute('search_products', '{"query":123}'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should reject arguments with additional properties', async () => {
+      // Prevent callers from passing properties not explicitly defined in the schema.
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({
+            query: 'arabica',
+            unexpected: true,
+          }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should reject arguments larger than 8 KB', async () => {
+      // Generate an argument payload that exceeds the configured input limit.
+      const oversizedArguments = JSON.stringify({
+        query: 'a'.repeat(9 * 1024),
+      });
+
+      await expect(
+        service.execute('search_products', oversizedArguments),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // Verify oversized arguments never reach the tool implementation.
+      expect(validTool.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tool execution', () => {
+    it('should execute a valid tool and return its result', async () => {
+      // Arrange a successful tool response.
+      const expectedResult = {
+        success: true,
+        count: 1,
+      };
+
+      validTool.execute.mockResolvedValue(expectedResult);
+
+      // Execute the tool with valid arguments.
+      const result = await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Verify the result and the arguments passed to the tool.
+      expect(result).toEqual(expectedResult);
+      expect(validTool.execute).toHaveBeenCalledWith({
+        query: 'arabica',
+      });
+    });
+
+    it('should convert tool execution errors into internal server errors', async () => {
+      // Simulate an internal failure inside the tool implementation.
+      validTool.execute.mockRejectedValue(new Error('Internal database error'));
+
+      // Ensure internal errors are wrapped before leaving the executor.
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+  });
+
+  describe('execution timeout', () => {
+    it('should reject tools that exceed the execution time limit', async () => {
+      // Use fake timers to test the timeout without waiting 15 real seconds.
+      jest.useFakeTimers();
+
+      // Simulate a tool operation that never resolves.
+      validTool.execute.mockImplementation(() => new Promise(() => undefined));
+
+      const execution = service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Advance time until the configured execution timeout is reached.
+      await jest.advanceTimersByTimeAsync(15_000);
+
+      // Verify that the executor rejects the timed-out operation.
+      await expect(execution).rejects.toBeInstanceOf(RequestTimeoutException);
+    });
+  });
+
+  describe('output validation', () => {
+    it('should reject outputs larger than 32 KB', async () => {
+      // Simulate a tool returning a payload larger than the output limit.
+      validTool.execute.mockResolvedValue({
+        data: 'a'.repeat(33 * 1024),
+      });
+
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+
+    it('should reject undefined outputs', async () => {
+      // Undefined cannot be represented as a valid standalone JSON result.
+      validTool.execute.mockResolvedValue(undefined);
+
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+
+    it('should reject outputs that cannot be serialized as JSON', async () => {
+      // Create a circular reference that JSON.stringify cannot serialize.
+      const circularResult: Record<string, unknown> = {};
+      circularResult.self = circularResult;
+
+      validTool.execute.mockResolvedValue(circularResult);
+
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+  });
+});
