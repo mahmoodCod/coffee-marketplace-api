@@ -1089,5 +1089,105 @@ describe('SupportChatService', () => {
 
       expect(result.reply).toBe('متأسفانه پردازش درخواست شما امکان‌پذیر نشد.');
     });
+
+    it('should execute multiple tool calls and preserve their call IDs', async () => {
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_search_products_001',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+                {
+                  id: 'call_search_products_002',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه روبوستا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse('قهوه عربیکا و روبوستا در فروشگاه بررسی شدند.'),
+        );
+
+      toolExecutorMock.execute
+        .mockResolvedValueOnce({
+          success: true,
+          count: 1,
+          products: [{ title: 'قهوه عربیکا', price: 250000 }],
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          count: 1,
+          products: [{ title: 'قهوه روبوستا', price: 300000 }],
+        });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(2);
+
+      expect(toolExecutorMock.execute).toHaveBeenNthCalledWith(
+        1,
+        'search_products',
+        JSON.stringify({ query: 'قهوه عربیکا' }),
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenNthCalledWith(
+        2,
+        'search_products',
+        JSON.stringify({ query: 'قهوه روبوستا' }),
+      );
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string;
+          tool_call_id?: string;
+        }>;
+      };
+
+      const toolMessages = secondAiRequest.messages.filter(
+        (message) => message.role === 'tool',
+      );
+
+      expect(toolMessages).toHaveLength(2);
+
+      expect(toolMessages.map((message) => message.tool_call_id)).toEqual([
+        'call_search_products_001',
+        'call_search_products_002',
+      ]);
+
+      expect(toolMessages[0].content).toContain('قهوه عربیکا');
+      expect(toolMessages[1].content).toContain('قهوه روبوستا');
+
+      expect(result.reply).toBe('قهوه عربیکا و روبوستا در فروشگاه بررسی شدند.');
+    });
   });
 });
