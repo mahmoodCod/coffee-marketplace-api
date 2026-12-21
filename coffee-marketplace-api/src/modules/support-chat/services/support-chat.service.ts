@@ -125,6 +125,24 @@ export class SupportChatService {
       return true;
     }
 
+    // Specific product names should not be classified as general catalog requests.
+    const specificProductPatterns = [
+      /عربیکا/,
+      /روبوستا/,
+      /ترک/,
+      /اتیوپی/,
+      /کلمبیا/,
+      /برزیل/,
+      /کنیا/,
+      /گواتمالا/,
+      /موکاپات/,
+      /اسپرسو/,
+    ];
+
+    if (specificProductPatterns.some((pattern) => pattern.test(normalized))) {
+      return false;
+    }
+
     const tokens = normalized.split(' ').filter(Boolean);
 
     const catalogWords = new Set([
