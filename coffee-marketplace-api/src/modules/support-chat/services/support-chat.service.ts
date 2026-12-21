@@ -618,7 +618,11 @@ export class SupportChatService {
   }
 
   /**
-   * Removes internal fields before tool results are sent to the AI model.
+   * Removes internal product identifiers from tool results before sending
+   * them to the AI model.
+   *
+   * Product IDs are backend-only identifiers and must never be exposed
+   * through AI tool messages.
    */
   private toModelSafeToolResult(result: unknown): unknown {
     if (
@@ -629,9 +633,33 @@ export class SupportChatService {
       return result;
     }
 
-    return Object.fromEntries(
+    const sanitizedResult = Object.fromEntries(
       Object.entries(result).filter(([key]) => key !== 'productIds'),
     );
+
+    if (Array.isArray(sanitizedResult.products)) {
+      sanitizedResult.products = sanitizedResult.products.map(
+        (product: unknown) => {
+          if (
+            product === null ||
+            typeof product !== 'object' ||
+            Array.isArray(product)
+          ) {
+            return product;
+          }
+
+          // Remove the internal database ID from each product.
+          const { id: _internalId, ...customerSafeProduct } = product as Record<
+            string,
+            unknown
+          >;
+
+          return customerSafeProduct;
+        },
+      );
+    }
+
+    return sanitizedResult;
   }
   /**
    * Processes a customer message and generates an AI response.
