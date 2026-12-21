@@ -1002,10 +1002,10 @@ export class SupportChatService {
         },
       ];
 
-      /**
-       * Allow the AI to call registered tools when necessary.
-       */
       const MAX_TOOL_ROUNDS = 3;
+      const MAX_TOOL_CALLS_PER_REQUEST = 5;
+
+      let totalToolCalls = 0;
       let rawReply: string | null = null;
 
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -1032,7 +1032,9 @@ export class SupportChatService {
 
         this.logger.debug(
           JSON.stringify({
+            round,
             toolCallsRequested: assistantMessage?.tool_calls?.length ?? 0,
+            totalToolCalls,
             finishReason: response.choices[0]?.finish_reason,
             responseContent: assistantMessage?.content,
           }),
@@ -1046,9 +1048,17 @@ export class SupportChatService {
 
         const toolCalls = assistantMessage.tool_calls ?? [];
 
-        // Stop when the AI has generated its final customer-facing response.
+        // Accept the response when the AI has finished generating text.
         if (toolCalls.length === 0) {
           rawReply = assistantMessage.content;
+          break;
+        }
+
+        // The final round must not execute additional tool calls.
+        if (!canCallTools) {
+          this.logger.warn(
+            'The AI requested additional tools after reaching the maximum tool rounds.',
+          );
           break;
         }
 
@@ -1062,35 +1072,78 @@ export class SupportChatService {
 
           let toolResult: string;
 
-          try {
-            const result = await this.toolExecutor.execute(
-              toolCall.function.name,
-              toolCall.function.arguments,
-            );
-
-            // Never expose internal product IDs to the AI model.
-            toolResult = JSON.stringify(this.toModelSafeToolResult(result));
-          } catch (error: unknown) {
-            const errorMessage =
-              error instanceof Error ? error.message : 'Tool execution failed.';
-
+          if (totalToolCalls >= MAX_TOOL_CALLS_PER_REQUEST) {
             this.logger.warn(
-              `Tool "${toolCall.function.name}" failed: ${errorMessage}`,
+              `Tool execution limit reached. Tool "${toolCall.function.name}" was rejected.`,
             );
 
-            // Avoid exposing internal errors to the AI conversation.
             toolResult = JSON.stringify({
               success: false,
-              message: 'The requested operation could not be completed.',
+              message:
+                'The maximum number of tool executions has been reached.',
             });
+          } else {
+            totalToolCalls++;
+
+            try {
+              const result = await this.toolExecutor.execute(
+                toolCall.function.name,
+                toolCall.function.arguments,
+              );
+
+              // Never expose internal product IDs to the AI model.
+              toolResult = JSON.stringify(this.toModelSafeToolResult(result));
+            } catch (error: unknown) {
+              const errorMessage =
+                error instanceof Error
+                  ? error.message
+                  : 'Tool execution failed.';
+
+              this.logger.warn(
+                `Tool "${toolCall.function.name}" failed: ${errorMessage}`,
+              );
+
+              toolResult = JSON.stringify({
+                success: false,
+                message: 'The requested operation could not be completed.',
+              });
+            }
           }
 
+          // Every function tool call must receive a matching tool response.
           messages.push({
             role: 'tool',
             tool_call_id: toolCall.id,
             content: toolResult,
           });
         }
+      }
+
+      // Request one final text-only response if the tool loop did not produce one.
+      if (!rawReply) {
+        this.logger.warn(
+          'Requesting a final text-only response after tool calling was exhausted.',
+        );
+
+        const finalResponse = await this.ai.chat.completions.create(
+          {
+            model: 'qwen3-4b-instruct-2507',
+            messages: [
+              ...messages,
+              {
+                role: 'system',
+                content:
+                  'Do not call any tools. Provide the best possible customer-facing response using only the information already available. If the requested information is unavailable, explain that politely. Never invent facts.',
+              },
+            ],
+          },
+          {
+            timeout: 120_000,
+            maxRetries: 0,
+          },
+        );
+
+        rawReply = finalResponse.choices[0]?.message?.content ?? null;
       }
 
       // Convert English digits to Persian digits in customer-facing responses.
