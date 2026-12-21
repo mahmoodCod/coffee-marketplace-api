@@ -334,6 +334,36 @@ describe('ToolExecutorService', () => {
     await rejectionAssertion;
   });
 
+  it('should clear the execution timeout after timeout rejection', async () => {
+    // Use fake timers to simulate the execution timeout without waiting.
+    jest.useFakeTimers();
+
+    const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+
+    // Simulate a tool operation that never resolves.
+    validTool.execute.mockImplementation(() => new Promise(() => undefined));
+
+    const execution = service.execute(
+      'search_products',
+      JSON.stringify({ query: 'arabica' }),
+    );
+
+    // Attach the rejection assertion before advancing timers.
+    const rejectionAssertion = expect(execution).rejects.toBeInstanceOf(
+      RequestTimeoutException,
+    );
+
+    // Trigger the configured 15-second execution timeout.
+    await jest.advanceTimersByTimeAsync(15_000);
+
+    await rejectionAssertion;
+
+    // Verify that the finally block clears the timeout handle.
+    expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+
+    clearTimeoutSpy.mockRestore();
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
