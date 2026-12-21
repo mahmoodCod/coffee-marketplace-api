@@ -867,21 +867,6 @@ export class SupportChatService {
 
       this.logger.log(`Retrieved products count: ${products.length}`);
 
-      /**
-       * Build product context using opaque references instead of database IDs.
-       */
-      const references = await this.getOrderedProductReferences(
-        activeConversationId,
-        owner,
-      );
-
-      const referenceByProductId = new Map(
-        references.map((reference) => [
-          reference.productId,
-          reference.reference,
-        ]),
-      );
-
       // Track whether the current message actually triggered a product search.
       const productSearchWasPerformed =
         catalogQuestion || productSearchQuestion;
@@ -891,13 +876,11 @@ export class SupportChatService {
           ? JSON.stringify(
               products.map((product) => {
                 const inventory = product.inventory;
-
                 const availableStock = inventory
                   ? inventory.stock - inventory.reservedStock
                   : null;
 
                 return {
-                  reference: referenceByProductId.get(product.id) ?? null,
                   title: product.title,
                   description: product.description,
                   price: Number(product.price),
@@ -971,6 +954,8 @@ export class SupportChatService {
             'Use conversation history to understand follow-up questions.',
             'For follow-up questions, use retrieved product information rather than relying on previous AI responses.',
             'Never reveal internal references, UUIDs, or technical identifiers.',
+            'Never display internal product references or product identifiers to customers.',
+            'Never describe internal product references as product codes, order codes, or purchase links.',
 
             // Response quality
             'Keep answers concise, clear, and directly relevant to the customer question.',
