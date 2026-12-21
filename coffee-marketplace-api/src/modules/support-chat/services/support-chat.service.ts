@@ -111,11 +111,14 @@ export class SupportChatService {
       /چیا\s+دارین/,
       /محصولات\s+(شما|فروشگاه|فروشگاهت)/,
       /محصولی\s+در\s+(فروشگاه|فروشگاهت)/,
-      /لیست\s+محصولات/,
-      /فهرست\s+محصولات/,
+      /لیست\s+(خودت|محصولات|قهوه|کالا)/,
+      /فهرست\s+(محصولات|قهوه|کالا)/,
       /همه\s+محصولات/,
       /تمام\s+محصولات/,
       /محصولات\s+موجود/,
+      /توی\s+فروشگاه\s+من\s+چی(?:ه|ست)/,
+      /در\s+فروشگاه\s+من\s+چی(?:ه|ست)/,
+      /(?:توی|در)\s+فروشگاه\s+.*\s+چی(?:ه|ست)/,
     ];
 
     if (catalogPatterns.some((pattern) => pattern.test(normalized))) {
@@ -170,54 +173,53 @@ export class SupportChatService {
   }
 
   /**
-   * Detects explicit product search and product information requests.
+   * Detects customer requests to search for or retrieve information
+   * about specific marketplace products.
    */
   private isProductSearchQuestion(message: string): boolean {
     const normalized = this.normalizeCustomerMessage(message);
-    const tokens = normalized.split(' ').filter(Boolean);
 
     // Identify messages that explicitly mention marketplace products.
-    const productWords = new Set([
-      'قهوه',
-      'قهوه‌ها',
-      'محصول',
-      'محصولات',
-      'کالا',
-      'کالاها',
-      'دانه',
-      'دانه‌ها',
-      'اسپرسو',
-      'روبوستا',
-      'عربیکا',
-      'آسیاب',
-      'فرنچ',
-      'موکاپات',
-      'قهوه‌ساز',
-      'قهوهساز',
-      'دم‌افزار',
-      'دم‌افزارها',
-    ]);
+    const productPatterns = [
+      /قهوه/,
+      /محصول/,
+      /کالا/,
+      /دانه/,
+      /اسپرسو/,
+      /روبوستا/,
+      /عربیکا/,
+      /آسیاب/,
+      /فرنچ/,
+      /موکاپات/,
+      /قهوه\s*ساز/,
+      /دم\s*افزار/,
+    ];
 
-    const hasProductKeyword = tokens.some((token) => productWords.has(token));
+    const hasProductKeyword = productPatterns.some((pattern) =>
+      pattern.test(normalized),
+    );
 
     if (!hasProductKeyword) {
       return false;
     }
 
-    // Detect explicit search and discovery actions.
+    // Detect explicit search, discovery, and availability requests.
     const searchPatterns = [
       /جستجو/,
-      /جست و جو/,
+      /جست\s*و\s*جو/,
       /سرچ/,
-      /پیدا کن/,
-      /پیداش کن/,
-      /نمایش بده/,
-      /نشون بده/,
-      /نشان بده/,
-      /معرفی کن/,
-      /معرفی کنید/,
-      /دنبال .*(میگردم|می گردم)/,
-      /(میخوام|می خواهم).*(بخرم|تهیه کنم)/,
+      /پیدا\s*کن/,
+      /پیداش\s*کن/,
+      /نمایش\s*بده/,
+      /نشون\s*بده/,
+      /نشان\s*بده/,
+      /معرفی\s*کن/,
+      /معرفی\s*کنید/,
+      /دنبال\s+.*(?:میگردم|می\s*گردم)/,
+      /(?:میخوام|می\s*خواهم).*?(?:بخرم|تهیه\s*کنم)/,
+
+      // Recognize product availability questions.
+      /(?:دارید|دارین|موجوده|موجود\s+است|پیدا\s+میشه)/,
     ];
 
     if (searchPatterns.some((pattern) => pattern.test(normalized))) {
@@ -225,21 +227,20 @@ export class SupportChatService {
     }
 
     // Detect requests for specific product information.
-    const informationWords = new Set([
-      'اطلاعات',
-      'مشخصات',
-      'ویژگی',
-      'ویژگیها',
-      'جزئیات',
-      'قیمت',
-      'موجودی',
-      'ترکیبات',
-      'طعم',
-      'وزن',
-      'کشور',
-    ]);
+    const informationPatterns = [
+      /اطلاعات/,
+      /مشخصات/,
+      /ویژگی/,
+      /جزئیات/,
+      /قیمت/,
+      /موجودی/,
+      /ترکیبات/,
+      /طعم/,
+      /وزن/,
+      /کشور/,
+    ];
 
-    return tokens.some((token) => informationWords.has(token));
+    return informationPatterns.some((pattern) => pattern.test(normalized));
   }
   /**
    * Detects questions referring to a previously discussed product.
@@ -254,7 +255,7 @@ export class SupportChatService {
 
       // Inventory and availability questions.
       /موجودی/,
-      /موجوده/,
+      /^(?:موجوده|موجود\s+هست)$/,
       /ناموجود/,
       /موجود\s+هست/,
       /چقدر\s+موجود/,

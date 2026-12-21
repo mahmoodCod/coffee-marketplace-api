@@ -21,6 +21,10 @@ describe('SupportChatService', () => {
 
   const conversationId = '550e8400-e29b-41d4-a716-446655440000';
 
+  const mockConversation = {
+    id: conversationId,
+  };
+
   const authenticatedUser = {
     sub: '650e8400-e29b-41d4-a716-446655440000',
   } as JwtPayload;
@@ -64,7 +68,7 @@ describe('SupportChatService', () => {
     refresh: jest.fn(),
   };
 
-  const productReferencesMock = {
+  const productReferenceMock = {
     create: jest.fn(),
     getByReference: jest.fn(),
     getAll: jest.fn(),
@@ -142,56 +146,50 @@ describe('SupportChatService', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    // Reset mock implementations and call history to isolate every test.
+    jest.resetAllMocks();
 
-    // Configure a default active conversation for authenticated requests.
-    conversationLifecycleMock.create.mockResolvedValue({
-      id: conversationId,
-      owner,
-      status: 'active',
-    });
+    // Set default product service responses.
+    productServiceMock.findAllForSupportChat.mockResolvedValue([]);
+    productServiceMock.findProductsByIdsForSupportChat.mockResolvedValue([]);
+    productServiceMock.searchForSupportChat.mockResolvedValue([]);
 
-    conversationLifecycleMock.get.mockResolvedValue({
-      id: conversationId,
-      owner,
-      status: 'active',
-    });
-
+    // Set default conversation lifecycle responses.
+    conversationLifecycleMock.create.mockResolvedValue(mockConversation);
+    conversationLifecycleMock.get.mockResolvedValue(mockConversation);
     conversationLifecycleMock.refreshExpiration.mockResolvedValue(undefined);
 
-    // Start each test with an empty conversation history and state.
+    // Set default conversation history responses.
     conversationHistoryMock.getHistory.mockResolvedValue([]);
+    conversationHistoryMock.getTurn.mockResolvedValue(null);
     conversationHistoryMock.appendTurn.mockResolvedValue(undefined);
 
+    // Set default conversation state responses.
     conversationStateMock.get.mockResolvedValue(null);
     conversationStateMock.update.mockResolvedValue(undefined);
-    conversationStateMock.delete.mockResolvedValue(undefined);
 
-    // Keep product references empty unless a test explicitly configures them.
-    productReferencesMock.getAll.mockResolvedValue([]);
-    productReferencesMock.replaceAll.mockResolvedValue(undefined);
+    // Set default product reference responses.
+    productReferenceMock.getAll.mockResolvedValue([]);
+    productReferenceMock.replaceAll.mockResolvedValue(undefined);
 
-    // Tool definitions are available even when no tool is requested.
+    // Set default tool registry and executor responses.
     toolRegistryMock.getDefinitions.mockReturnValue([]);
 
-    // Product lookup through internal IDs is empty by default.
-    productServiceMock.findProductsByIdsForSupportChat.mockResolvedValue([]);
-
-    // The search tool returns an empty result by default.
     toolExecutorMock.execute.mockResolvedValue({
       success: true,
+      productIds: [],
       count: 0,
       products: [],
-      productIds: [],
     });
 
+    // Create a fresh service instance for every test.
     service = new SupportChatService(
       productServiceMock as unknown as ProductService,
       conversationLifecycleMock as unknown as ConversationLifecycleUseCase,
       conversationHistoryMock as unknown as ConversationHistoryUseCase,
       conversationStateMock as unknown as ConversationStateUseCase,
       guestIdentityMock as unknown as GuestIdentityUseCase,
-      productReferencesMock as unknown as ProductReferenceUseCase,
+      productReferenceMock as unknown as ProductReferenceUseCase,
       toolRegistryMock as unknown as ToolRegistryService,
       toolExecutorMock as unknown as ToolExecutorService,
     );
