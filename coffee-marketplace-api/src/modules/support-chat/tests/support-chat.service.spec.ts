@@ -622,6 +622,35 @@ describe('SupportChatService', () => {
       ).toHaveProperty('query');
     });
 
+    it('should handle an empty registered tools list', async () => {
+      toolRegistryMock.getDefinitions.mockReturnValue([]);
+
+      aiCreateSpy.mockResolvedValueOnce(
+        mockAiResponse('سلام، چطور می‌توانم کمکتان کنم؟'),
+      );
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolRegistryMock.getDefinitions).toHaveBeenCalled();
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(1);
+
+      const aiRequest = aiCreateSpy.mock.calls[0][0] as {
+        tools?: unknown[];
+      };
+
+      // No tool definitions should be sent when the registry is empty.
+      expect(aiRequest.tools ?? []).toHaveLength(0);
+
+      expect(result.reply).toBe('سلام، چطور می‌توانم کمکتان کنم؟');
+
+      expect(toolExecutorMock.execute).not.toHaveBeenCalled();
+    });
+
     it('should create a conversation when the client does not provide one', async () => {
       await service.sendMessage('سلام', undefined, authenticatedUser);
 
