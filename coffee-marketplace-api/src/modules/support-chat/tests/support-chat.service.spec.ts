@@ -1612,5 +1612,62 @@ describe('SupportChatService', () => {
       expect(toolExecutorMock.execute).toHaveBeenCalledTimes(1);
       expect(aiCreateSpy).toHaveBeenCalledTimes(2);
     });
+
+    it('should stop tool execution when the AI returns a normal text response', async () => {
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_final_text_001',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      const finalResponse = mockAiResponse('قهوه عربیکا در فروشگاه موجود است.');
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(finalResponse);
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [
+          {
+            title: 'قهوه عربیکا',
+            price: 250000,
+          },
+        ],
+      });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(1);
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      expect(result.reply).toBe('قهوه عربیکا در فروشگاه موجود است.');
+
+      // A normal text response must terminate the tool execution flow.
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(1);
+    });
   });
 });
