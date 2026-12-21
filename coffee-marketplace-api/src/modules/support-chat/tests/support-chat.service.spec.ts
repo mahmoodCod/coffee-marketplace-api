@@ -1493,5 +1493,65 @@ describe('SupportChatService', () => {
 
       expect(toolExecutorMock.execute).toHaveBeenCalledTimes(2);
     });
+
+    it('should return the final AI response after multiple tool execution rounds', async () => {
+      const createToolCallResponse = (callId: string, query: string) => ({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: callId,
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({ query }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      });
+
+      aiCreateSpy
+        .mockResolvedValueOnce(
+          createToolCallResponse(
+            'call_first_round_001',
+            'قهوه عربیکا',
+          ) as never,
+        )
+        .mockResolvedValueOnce(
+          createToolCallResponse(
+            'call_second_round_001',
+            'قهوه روبوستا',
+          ) as never,
+        )
+        .mockResolvedValueOnce(
+          mockAiResponse('قهوه عربیکا و روبوستا هر دو در نتایج بررسی شدند.'),
+        );
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [],
+      });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(2);
+      expect(aiCreateSpy).toHaveBeenCalledTimes(3);
+
+      expect(result.reply).toBe(
+        'قهوه عربیکا و روبوستا هر دو در نتایج بررسی شدند.',
+      );
+    });
   });
 });
