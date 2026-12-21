@@ -3,20 +3,86 @@ import type OpenAI from 'openai';
 
 import { Product } from 'src/modules/products/entities/product.entity';
 import { ProductService } from 'src/modules/products/services/product.service';
-import { SupportChatHistoryService } from '../services/support-chat-history.service';
+import { JwtPayload } from 'src/modules/auth/interfaces/jwt-payload.interface';
+
 import { SupportChatService } from '../services/support-chat.service';
+
+import { ConversationLifecycleUseCase } from '../domain/application/use-cases/conversation-lifecycle.use-case';
+import { ConversationHistoryUseCase } from '../domain/application/use-cases/conversation-history.use-case';
+import { ConversationStateUseCase } from '../domain/application/use-cases/conversation-state.use-case';
+import { GuestIdentityUseCase } from '../domain/application/use-cases/guest-identity.use-case';
+import { ProductReferenceUseCase } from '../domain/application/use-cases/product-reference.use-case';
+
+import { ToolRegistryService } from '../tools/services/tool-registry.service';
+import { ToolExecutorService } from '../tools/services/tool-executor.service';
 
 describe('SupportChatService', () => {
   let service: SupportChatService;
 
+  const conversationId = '550e8400-e29b-41d4-a716-446655440000';
+
+  const authenticatedUser = {
+    sub: '650e8400-e29b-41d4-a716-446655440000',
+  } as JwtPayload;
+
+  const owner = {
+    type: 'user' as const,
+    id: authenticatedUser.sub,
+  };
+
   const productServiceMock = {
     findAllForSupportChat: jest.fn(),
+    findProductsByIdsForSupportChat: jest.fn(),
     searchForSupportChat: jest.fn(),
   };
 
-  const supportChatHistoryServiceMock = {
+  const conversationLifecycleMock = {
+    create: jest.fn(),
+    get: jest.fn(),
+    refreshExpiration: jest.fn(),
+    close: jest.fn(),
+    transferOwnership: jest.fn(),
+  };
+
+  const conversationHistoryMock = {
     getHistory: jest.fn(),
+    getTurn: jest.fn(),
     appendTurn: jest.fn(),
+    deleteHistory: jest.fn(),
+  };
+
+  const conversationStateMock = {
+    get: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+  };
+
+  const guestIdentityMock = {
+    create: jest.fn(),
+    getByToken: jest.fn(),
+    resolve: jest.fn(),
+    refresh: jest.fn(),
+  };
+
+  const productReferencesMock = {
+    create: jest.fn(),
+    getByReference: jest.fn(),
+    getAll: jest.fn(),
+    delete: jest.fn(),
+    deleteAll: jest.fn(),
+    replaceAll: jest.fn(),
+  };
+
+  const toolRegistryMock = {
+    getDefinitions: jest.fn(),
+    get: jest.fn(),
+    getAll: jest.fn(),
+    has: jest.fn(),
+    register: jest.fn(),
+  };
+
+  const toolExecutorMock = {
+    execute: jest.fn(),
   };
 
   let aiCreateSpy: jest.SpyInstance;
@@ -27,20 +93,107 @@ describe('SupportChatService', () => {
         {
           message: {
             content,
+            tool_calls: [],
           },
+          finish_reason: 'stop',
         },
       ],
     }) as never;
 
+  const createProduct = (overrides: Partial<Product> = {}): Product =>
+    ({
+      id: '750e8400-e29b-41d4-a716-446655440000',
+      title: 'قهوه عربیکا',
+      description: 'قهوه عربیکا با طعم ملایم',
+      price: '250000',
+      originalPrice: null,
+      productType: 'coffee',
+      weight: 250,
+      caffeineLevel: 'medium',
+      flavorNotes: ['شکلاتی'],
+      originCountry: 'Brazil',
+      ingredients: [],
+      benefits: [],
+      howToUse: 'دم‌آوری با دستگاه',
+      inventory: {
+        stock: 10,
+        reservedStock: 0,
+      },
+      ...overrides,
+    }) as Product;
+
+  const getLastAiRequest = () =>
+    aiCreateSpy.mock.calls[0][0] as {
+      messages: Array<{
+        role: string;
+        content?: string;
+      }>;
+    };
+
+  const getCustomerMessage = () => {
+    const request = getLastAiRequest();
+
+    return request.messages.find(
+      (item) =>
+        item.role === 'user' &&
+        typeof item.content === 'string' &&
+        item.content.includes('Customer question:'),
+    );
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
 
-    supportChatHistoryServiceMock.getHistory.mockResolvedValue([]);
-    supportChatHistoryServiceMock.appendTurn.mockResolvedValue(undefined);
+    // Configure a default active conversation for authenticated requests.
+    conversationLifecycleMock.create.mockResolvedValue({
+      id: conversationId,
+      owner,
+      status: 'active',
+    });
+
+    conversationLifecycleMock.get.mockResolvedValue({
+      id: conversationId,
+      owner,
+      status: 'active',
+    });
+
+    conversationLifecycleMock.refreshExpiration.mockResolvedValue(undefined);
+
+    // Start each test with an empty conversation history and state.
+    conversationHistoryMock.getHistory.mockResolvedValue([]);
+    conversationHistoryMock.appendTurn.mockResolvedValue(undefined);
+
+    conversationStateMock.get.mockResolvedValue(null);
+    conversationStateMock.update.mockResolvedValue(undefined);
+    conversationStateMock.delete.mockResolvedValue(undefined);
+
+    // Keep product references empty unless a test explicitly configures them.
+    productReferencesMock.getAll.mockResolvedValue([]);
+    productReferencesMock.replaceAll.mockResolvedValue(undefined);
+
+    // Tool definitions are available even when no tool is requested.
+    toolRegistryMock.getDefinitions.mockReturnValue([]);
+
+    // Product lookup through internal IDs is empty by default.
+    productServiceMock.findProductsByIdsForSupportChat.mockResolvedValue([]);
+
+    // The search tool returns an empty result by default.
+    toolExecutorMock.execute.mockResolvedValue({
+      success: true,
+      count: 0,
+      products: [],
+      productIds: [],
+    });
 
     service = new SupportChatService(
       productServiceMock as unknown as ProductService,
-      supportChatHistoryServiceMock as unknown as SupportChatHistoryService,
+      conversationLifecycleMock as unknown as ConversationLifecycleUseCase,
+      conversationHistoryMock as unknown as ConversationHistoryUseCase,
+      conversationStateMock as unknown as ConversationStateUseCase,
+      guestIdentityMock as unknown as GuestIdentityUseCase,
+      productReferencesMock as unknown as ProductReferenceUseCase,
+      toolRegistryMock as unknown as ToolRegistryService,
+      toolExecutorMock as unknown as ToolExecutorService,
     );
 
     // Access the private AI client only for unit testing.
@@ -55,98 +208,149 @@ describe('SupportChatService', () => {
     it('should retrieve all products for a general catalog question', async () => {
       productServiceMock.findAllForSupportChat.mockResolvedValue([]);
 
-      const result = await service.sendMessage('چه محصولاتی در فروشگاه هست؟');
+      const result = await service.sendMessage(
+        'چه محصولاتی در فروشگاه هست؟',
+        undefined,
+        authenticatedUser,
+      );
 
       expect(productServiceMock.findAllForSupportChat).toHaveBeenCalledTimes(1);
-      expect(productServiceMock.searchForSupportChat).not.toHaveBeenCalled();
+      expect(toolExecutorMock.execute).not.toHaveBeenCalled();
 
       expect(result.reply).toContain('هنوز محصولی');
-      expect(result.sessionId).toEqual(expect.any(String));
+      expect(result.conversationId).toBe(conversationId);
+
       expect(aiCreateSpy).not.toHaveBeenCalled();
-      expect(supportChatHistoryServiceMock.appendTurn).toHaveBeenCalledTimes(1);
+      expect(conversationHistoryMock.appendTurn).toHaveBeenCalledTimes(1);
     });
 
     it('should recognize a casual request to list all products', async () => {
       productServiceMock.findAllForSupportChat.mockResolvedValue([]);
 
-      await service.sendMessage('لیست خودت بهم بده');
+      await service.sendMessage(
+        'لیست خودت بهم بده',
+        undefined,
+        authenticatedUser,
+      );
 
       expect(productServiceMock.findAllForSupportChat).toHaveBeenCalledTimes(1);
-      expect(productServiceMock.searchForSupportChat).not.toHaveBeenCalled();
+      expect(toolExecutorMock.execute).not.toHaveBeenCalled();
     });
 
     it('should recognize casual Persian catalog questions without ASCII word boundaries', async () => {
       productServiceMock.findAllForSupportChat.mockResolvedValue([]);
 
-      await service.sendMessage('توی فروشگاه من چیه');
+      await service.sendMessage(
+        'توی فروشگاه من چیه',
+        undefined,
+        authenticatedUser,
+      );
 
       expect(productServiceMock.findAllForSupportChat).toHaveBeenCalledTimes(1);
-      expect(productServiceMock.searchForSupportChat).not.toHaveBeenCalled();
+      expect(toolExecutorMock.execute).not.toHaveBeenCalled();
     });
 
     it('should recognize short what-do-you-have catalog questions', async () => {
       productServiceMock.findAllForSupportChat.mockResolvedValue([]);
 
-      await service.sendMessage('چی دارید');
+      await service.sendMessage('چی دارید', undefined, authenticatedUser);
 
       expect(productServiceMock.findAllForSupportChat).toHaveBeenCalledTimes(1);
-      expect(productServiceMock.searchForSupportChat).not.toHaveBeenCalled();
+      expect(toolExecutorMock.execute).not.toHaveBeenCalled();
     });
 
     it('should search for products when the customer asks a specific question', async () => {
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
+      const product = createProduct();
 
-      const result = await service.sendMessage('آیا قهوه عربیکا دارید؟');
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [],
+        productIds: [product.id],
+      });
 
-      expect(productServiceMock.searchForSupportChat).toHaveBeenCalledWith(
+      productServiceMock.findProductsByIdsForSupportChat.mockResolvedValue([
+        product,
+      ]);
+
+      const result = await service.sendMessage(
         'آیا قهوه عربیکا دارید؟',
+        undefined,
+        authenticatedUser,
       );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledWith(
+        'search_products',
+        JSON.stringify({ query: 'آیا قهوه عربیکا دارید؟' }),
+      );
+
+      expect(
+        productServiceMock.findProductsByIdsForSupportChat,
+      ).toHaveBeenCalledWith([product.id]);
 
       expect(productServiceMock.findAllForSupportChat).not.toHaveBeenCalled();
+
       expect(result.reply).toBe('پاسخ آزمایشی چت‌بات');
-      expect(result.sessionId).toEqual(expect.any(String));
+      expect(result.conversationId).toBe(conversationId);
     });
 
-    it('should create a session id when the client does not provide one', async () => {
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
+    it('should create a conversation when the client does not provide one', async () => {
+      await service.sendMessage('سلام', undefined, authenticatedUser);
 
-      const result = await service.sendMessage('سلام');
+      expect(conversationLifecycleMock.create).toHaveBeenCalledTimes(1);
 
-      expect(result.sessionId).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-      );
-      expect(supportChatHistoryServiceMock.getHistory).toHaveBeenCalledWith(
-        result.sessionId,
+      expect(conversationHistoryMock.getHistory).toHaveBeenCalledWith(
+        conversationId,
+        owner,
       );
     });
 
-    it('should reuse the provided session id and include Redis history in the AI request', async () => {
-      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+    it('should reuse the provided conversation id and include history in the AI request', async () => {
+      const previousMessageDate = new Date('2026-12-20T10:00:00.000Z');
 
-      supportChatHistoryServiceMock.getHistory.mockResolvedValue([
+      conversationHistoryMock.getHistory.mockResolvedValue([
         {
-          role: 'user',
-          content: 'سلام',
-        },
-        {
-          role: 'assistant',
-          content: 'سلام، چطور می‌توانم کمک کنم؟',
+          requestId: '850e8400-e29b-41d4-a716-446655440000',
+          sequence: 1,
+          createdAt: previousMessageDate,
+          messages: [
+            {
+              id: '950e8400-e29b-41d4-a716-446655440000',
+              conversationId,
+              role: 'user',
+              content: 'سلام',
+              createdAt: previousMessageDate,
+            },
+            {
+              id: 'a50e8400-e29b-41d4-a716-446655440000',
+              conversationId,
+              role: 'assistant',
+              content: 'سلام، چطور می‌توانم کمک کنم؟',
+              createdAt: previousMessageDate,
+            },
+          ],
         },
       ]);
 
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
-
       const result = await service.sendMessage(
-        'همون قهوه‌ای که گفتی چقدر بود؟',
-        sessionId,
+        'سلام دوباره',
+        conversationId,
+        authenticatedUser,
       );
 
-      expect(result.sessionId).toBe(sessionId);
-      expect(supportChatHistoryServiceMock.getHistory).toHaveBeenCalledWith(
-        sessionId,
+      expect(conversationLifecycleMock.get).toHaveBeenCalledWith(
+        conversationId,
+        owner,
       );
 
-      const aiRequest = aiCreateSpy.mock.calls[0][0];
+      expect(conversationHistoryMock.getHistory).toHaveBeenCalledWith(
+        conversationId,
+        owner,
+      );
+
+      expect(result.conversationId).toBe(conversationId);
+
+      const aiRequest = getLastAiRequest();
 
       expect(aiRequest.messages).toEqual(
         expect.arrayContaining([
@@ -161,49 +365,46 @@ describe('SupportChatService', () => {
         ]),
       );
 
-      expect(supportChatHistoryServiceMock.appendTurn).toHaveBeenCalledWith(
-        sessionId,
-        'همون قهوه‌ای که گفتی چقدر بود؟',
-        'پاسخ آزمایشی چت‌بات',
+      expect(conversationHistoryMock.appendTurn).toHaveBeenCalledWith(
+        conversationId,
+        owner,
+        expect.objectContaining({
+          sequence: 2,
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              role: 'user',
+              content: 'سلام دوباره',
+            }),
+            expect.objectContaining({
+              role: 'assistant',
+              content: 'پاسخ آزمایشی چت‌بات',
+            }),
+          ]),
+        }),
       );
     });
 
     it('should include out-of-stock products in the AI context', async () => {
-      const outOfStockProduct = {
-        title: 'قهوه عربیکا',
-        description: 'قهوه عربیکا با طعم ملایم',
-        price: '250000',
-        originalPrice: null,
-        productType: 'coffee',
-        weight: 250,
-        caffeineLevel: 'medium',
-        flavorNotes: ['شکلاتی'],
-        originCountry: 'Brazil',
-        ingredients: [],
-        benefits: [],
-        howToUse: 'دم‌آوری با دستگاه',
+      const outOfStockProduct = createProduct({
         inventory: {
           stock: 0,
           reservedStock: 0,
-        },
-      } as unknown as Product;
+        } as Product['inventory'],
+      });
 
       productServiceMock.findAllForSupportChat.mockResolvedValue([
         outOfStockProduct,
       ]);
 
-      await service.sendMessage('چه محصولاتی در فروشگاه هست؟');
+      await service.sendMessage(
+        'چه محصولاتی در فروشگاه هست؟',
+        undefined,
+        authenticatedUser,
+      );
 
       expect(aiCreateSpy).toHaveBeenCalledTimes(1);
 
-      const aiRequest = aiCreateSpy.mock.calls[0][0];
-
-      const userMessage = aiRequest.messages.find(
-        (message: { role: string; content?: string }) =>
-          message.role === 'user' &&
-          typeof message.content === 'string' &&
-          message.content.includes('Customer question:'),
-      );
+      const userMessage = getCustomerMessage();
 
       expect(userMessage?.content).toContain('قهوه عربیکا');
       expect(userMessage?.content).toContain('"availableStock": 0');
@@ -211,38 +412,28 @@ describe('SupportChatService', () => {
     });
 
     it('should mark products with positive available stock as available', async () => {
-      const availableProduct = {
+      const availableProduct = createProduct({
         title: 'قهوه روبوستا',
         description: 'قهوه روبوستا با کافئین بالا',
         price: '180000',
         originalPrice: '200000',
-        productType: 'coffee',
-        weight: 500,
-        caffeineLevel: 'high',
-        flavorNotes: ['تلخ'],
-        originCountry: 'Vietnam',
-        ingredients: [],
-        benefits: [],
-        howToUse: 'اسپرسو',
         inventory: {
           stock: 12,
           reservedStock: 2,
-        },
-      } as unknown as Product;
+        } as Product['inventory'],
+      });
 
       productServiceMock.findAllForSupportChat.mockResolvedValue([
         availableProduct,
       ]);
 
-      await service.sendMessage('چه محصولاتی در فروشگاه هست؟');
-
-      const aiRequest = aiCreateSpy.mock.calls[0][0];
-      const userMessage = aiRequest.messages.find(
-        (message: { role: string; content?: string }) =>
-          message.role === 'user' &&
-          typeof message.content === 'string' &&
-          message.content.includes('Customer question:'),
+      await service.sendMessage(
+        'چه محصولاتی در فروشگاه هست؟',
+        undefined,
+        authenticatedUser,
       );
+
+      const userMessage = getCustomerMessage();
 
       expect(userMessage?.content).toContain('قهوه روبوستا');
       expect(userMessage?.content).toContain('"price": 180000');
@@ -254,134 +445,127 @@ describe('SupportChatService', () => {
     });
 
     it('should treat missing inventory as unknown availability', async () => {
-      const productWithoutInventory = {
+      const productWithoutInventory = createProduct({
         title: 'قهوه ترک',
         description: 'قهوه ترک سنتی',
         price: '150000',
         originalPrice: null,
-        productType: 'coffee',
-        weight: 250,
-        caffeineLevel: 'medium',
-        flavorNotes: [],
-        originCountry: 'Turkey',
-        ingredients: [],
-        benefits: [],
-        howToUse: 'جوشاندن در قهوه جوش',
         inventory: undefined,
-      } as unknown as Product;
+      });
 
-      productServiceMock.searchForSupportChat.mockResolvedValue([
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [],
+        productIds: [productWithoutInventory.id],
+      });
+
+      productServiceMock.findProductsByIdsForSupportChat.mockResolvedValue([
         productWithoutInventory,
       ]);
 
-      await service.sendMessage('آیا قهوه ترک دارید؟');
-
-      const aiRequest = aiCreateSpy.mock.calls[0][0];
-      const userMessage = aiRequest.messages.find(
-        (message: { role: string; content?: string }) =>
-          message.role === 'user' &&
-          typeof message.content === 'string' &&
-          message.content.includes('Customer question:'),
+      await service.sendMessage(
+        'آیا قهوه ترک دارید؟',
+        undefined,
+        authenticatedUser,
       );
+
+      const userMessage = getCustomerMessage();
 
       expect(userMessage?.content).toContain('قهوه ترک');
       expect(userMessage?.content).toContain('"stock": null');
       expect(userMessage?.content).toContain('"reservedStock": null');
       expect(userMessage?.content).toContain('"availableStock": null');
+
       expect(userMessage?.content).toContain(
         '"availability": "وضعیت موجودی نامشخص است"',
       );
     });
 
     it('should tell the AI that no matching products were found for specific searches', async () => {
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 0,
+        products: [],
+        productIds: [],
+      });
 
-      await service.sendMessage('آیا قهوه اتیوپی دارید؟');
-
-      const aiRequest = aiCreateSpy.mock.calls[0][0];
-      const userMessage = aiRequest.messages.find(
-        (message: { role: string; content?: string }) =>
-          message.role === 'user' &&
-          typeof message.content === 'string' &&
-          message.content.includes('Customer question:'),
+      await service.sendMessage(
+        'آیا قهوه اتیوپی دارید؟',
+        undefined,
+        authenticatedUser,
       );
 
+      const userMessage = getCustomerMessage();
+
       expect(userMessage?.content).toContain(
-        'No matching products were found in the catalog.',
+        'A product search was performed, but no matching products were found.',
       );
     });
 
     it('should instruct the AI to list provided out-of-stock products in the catalog', async () => {
-      const outOfStockProduct = {
-        title: 'قهوه عربیکا',
-        description: 'قهوه عربیکا با طعم ملایم',
-        price: '250000',
-        originalPrice: null,
-        productType: 'coffee',
-        weight: 250,
-        caffeineLevel: 'medium',
-        flavorNotes: ['شکلاتی'],
-        originCountry: 'Brazil',
-        ingredients: [],
-        benefits: [],
-        howToUse: 'دم‌آوری با دستگاه',
+      const outOfStockProduct = createProduct({
         inventory: {
           stock: 0,
           reservedStock: 0,
-        },
-      } as unknown as Product;
+        } as Product['inventory'],
+      });
 
       productServiceMock.findAllForSupportChat.mockResolvedValue([
         outOfStockProduct,
       ]);
 
-      await service.sendMessage('چه محصولاتی در فروشگاه هست؟');
+      await service.sendMessage(
+        'چه محصولاتی در فروشگاه هست؟',
+        undefined,
+        authenticatedUser,
+      );
 
-      const aiRequest = aiCreateSpy.mock.calls[0][0];
+      const aiRequest = getLastAiRequest();
+
       const systemMessage = aiRequest.messages.find(
-        (message: { role: string }) => message.role === 'system',
+        (item) => item.role === 'system',
       );
 
       expect(systemMessage?.content).toContain(
-        'including products whose available stock is zero',
+        'A product with zero available stock still exists in the catalog.',
       );
+
       expect(systemMessage?.content).toContain(
-        'Available stock of zero means it is temporarily out of stock',
+        'Never claim that the catalog is empty when product information is provided.',
       );
+
       expect(systemMessage?.content).toContain(
-        'Never invent or estimate stock quantities.',
+        'List every provided product when answering catalog questions.',
       );
     });
 
     it('should return a service unavailable error when AI returns an empty response', async () => {
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
-
       aiCreateSpy.mockResolvedValue(mockAiResponse('   '));
 
-      await expect(service.sendMessage('سلام')).rejects.toBeInstanceOf(
-        ServiceUnavailableException,
-      );
-      expect(supportChatHistoryServiceMock.appendTurn).not.toHaveBeenCalled();
+      await expect(
+        service.sendMessage('سلام', undefined, authenticatedUser),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+      expect(conversationHistoryMock.appendTurn).not.toHaveBeenCalled();
     });
 
     it('should handle local AI connection errors', async () => {
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
-
       aiCreateSpy.mockRejectedValue(new Error('LM Studio connection refused'));
 
-      await expect(service.sendMessage('سلام')).rejects.toThrow(
+      await expect(
+        service.sendMessage('سلام', undefined, authenticatedUser),
+      ).rejects.toThrow(
         'The support chatbot is temporarily unavailable. Please try again later.',
       );
     });
 
     it('should wrap unexpected non-error failures as service unavailable', async () => {
-      productServiceMock.searchForSupportChat.mockResolvedValue([]);
-
       aiCreateSpy.mockRejectedValue('unexpected failure');
 
-      await expect(service.sendMessage('سلام')).rejects.toBeInstanceOf(
-        ServiceUnavailableException,
-      );
+      await expect(
+        service.sendMessage('سلام', undefined, authenticatedUser),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 });
