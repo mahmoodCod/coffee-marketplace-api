@@ -251,6 +251,9 @@ describe('RedisProductReferenceRepository', () => {
         }),
       ];
 
+      // Redis must return the number of successfully replaced references.
+      redisService.eval.mockResolvedValueOnce(references.length);
+
       await repository.replaceAll(conversationId, references);
 
       // Both keys must share the same Redis Cluster hash tag.
