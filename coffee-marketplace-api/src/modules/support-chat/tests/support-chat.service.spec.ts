@@ -292,6 +292,38 @@ describe('SupportChatService', () => {
       expect(result.conversationId).toBe(conversationId);
     });
 
+    it('should not expose internal product UUIDs in the AI context', async () => {
+      const product = createProduct({
+        id: '750e8400-e29b-41d4-a716-446655440000',
+        title: 'قهوه عربیکا',
+      });
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [],
+        productIds: [product.id],
+      });
+
+      productServiceMock.findProductsByIdsForSupportChat.mockResolvedValue([
+        product,
+      ]);
+
+      await service.sendMessage(
+        'آیا قهوه عربیکا دارید؟',
+        undefined,
+        authenticatedUser,
+      );
+
+      const userMessage = getCustomerMessage();
+
+      expect(userMessage).toBeDefined();
+      expect(userMessage?.content).toContain('قهوه عربیکا');
+
+      // Internal database identifiers must never be exposed to the AI model.
+      expect(userMessage?.content).not.toContain(product.id);
+    });
+
     it('should create a conversation when the client does not provide one', async () => {
       await service.sendMessage('سلام', undefined, authenticatedUser);
 
