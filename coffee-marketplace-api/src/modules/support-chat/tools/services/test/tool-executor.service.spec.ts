@@ -110,6 +110,29 @@ describe('ToolExecutorService', () => {
       expect(validTool.execute).not.toHaveBeenCalled();
     });
 
+    it('should reject multibyte UTF-8 arguments larger than 8 KB', async () => {
+      // Persian characters use multiple UTF-8 bytes, so character count
+      // alone must not determine whether the payload exceeds the limit.
+      const oversizedArguments = JSON.stringify({
+        query: 'ق'.repeat(4100),
+      });
+
+      // Confirm the JavaScript string length is below 8 KB.
+      expect(oversizedArguments.length).toBeLessThan(8 * 1024);
+
+      // Confirm the actual UTF-8 byte size exceeds the 8 KB limit.
+      expect(Buffer.byteLength(oversizedArguments, 'utf8')).toBeGreaterThan(
+        8 * 1024,
+      );
+
+      await expect(
+        service.execute('search_products', oversizedArguments),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // Oversized input must never reach the tool implementation.
+      expect(validTool.execute).not.toHaveBeenCalled();
+    });
+
     it('should accept arguments exactly at the 8 KB size limit', async () => {
       // Create a JSON payload whose exact size is 8 KB.
       // The JSON wrapper {"query":""} occupies 12 ASCII bytes.
