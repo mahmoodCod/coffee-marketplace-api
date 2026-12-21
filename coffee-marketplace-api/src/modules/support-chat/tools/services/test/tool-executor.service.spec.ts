@@ -265,6 +265,32 @@ describe('ToolExecutorService', () => {
         ),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
+
+    it('should clear the execution timeout when tool execution fails', async () => {
+      // Track timeout creation and cleanup when the tool rejects.
+      const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+
+      validTool.execute.mockRejectedValue(new Error('Internal database error'));
+
+      await expect(
+        service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+
+      // Ensure the timeout is cleared even when tool execution fails.
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+
+      const timeoutHandle = setTimeoutSpy.mock.results[0].value;
+
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(timeoutHandle);
+
+      setTimeoutSpy.mockRestore();
+      clearTimeoutSpy.mockRestore();
+    });
   });
 
   it('should reject tools that exceed the execution time limit', async () => {
