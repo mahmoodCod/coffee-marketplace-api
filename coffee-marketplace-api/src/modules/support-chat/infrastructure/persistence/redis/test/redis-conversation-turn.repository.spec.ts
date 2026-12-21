@@ -227,7 +227,7 @@ describe('RedisConversationTurnRepository', () => {
           {
             conversationId: undefined,
             createdAt,
-          } as ConversationTurn['messages'][number],
+          } as unknown as ConversationTurn['messages'][number],
         ],
       });
 
