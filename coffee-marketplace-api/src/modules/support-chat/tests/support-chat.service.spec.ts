@@ -1284,5 +1284,111 @@ describe('SupportChatService', () => {
 
       expect(toolMessageIndex).toBeGreaterThan(assistantIndex);
     });
+
+    it('should handle mixed successful and failed tool calls in the same round', async () => {
+      const successfulCallId = 'call_success_001';
+      const failedCallId = 'call_failure_001';
+
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: successfulCallId,
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+                {
+                  id: failedCallId,
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه روبوستا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse(
+            'نتیجه جستجوی عربیکا دریافت شد؛ جستجوی روبوستا ناموفق بود.',
+          ),
+        );
+
+      toolExecutorMock.execute
+        .mockResolvedValueOnce({
+          success: true,
+          count: 1,
+          products: [
+            {
+              title: 'قهوه عربیکا',
+              price: 250000,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          success: false,
+          error: 'Product search temporarily unavailable',
+        });
+
+      const result = await service.sendMessage(
+        'سلام',
+        undefined,
+        authenticatedUser,
+      );
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(2);
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        messages: Array<{
+          role: string;
+          content?: string;
+          tool_call_id?: string;
+        }>;
+      };
+
+      const successfulToolMessage = secondAiRequest.messages.find(
+        (message) =>
+          message.role === 'tool' && message.tool_call_id === successfulCallId,
+      );
+
+      const failedToolMessage = secondAiRequest.messages.find(
+        (message) =>
+          message.role === 'tool' && message.tool_call_id === failedCallId,
+      );
+
+      // The successful tool result must remain available to the AI model.
+      expect(successfulToolMessage).toBeDefined();
+      expect(successfulToolMessage?.content).toContain('"success":true');
+      expect(successfulToolMessage?.content).toContain('قهوه عربیکا');
+
+      // The failed tool result must also be reported without hiding the success.
+      expect(failedToolMessage).toBeDefined();
+      expect(failedToolMessage?.content).toContain('"success":false');
+      expect(failedToolMessage?.content).toContain(
+        'Product search temporarily unavailable',
+      );
+
+      expect(result.reply).toBe(
+        'نتیجه جستجوی عربیکا دریافت شد؛ جستجوی روبوستا ناموفق بود.',
+      );
+    });
   });
 });
