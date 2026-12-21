@@ -109,6 +109,31 @@ describe('ToolExecutorService', () => {
       // Verify oversized arguments never reach the tool implementation.
       expect(validTool.execute).not.toHaveBeenCalled();
     });
+
+    it('should accept arguments exactly at the 8 KB size limit', async () => {
+      // Create a JSON payload whose exact size is 8 KB.
+      // The JSON wrapper {"query":""} occupies 12 ASCII bytes.
+      const maxSizeArguments = JSON.stringify({
+        query: 'a'.repeat(8 * 1024 - 12),
+      });
+
+      expect(Buffer.byteLength(maxSizeArguments, 'utf8')).toBe(8 * 1024);
+
+      validTool.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+      });
+
+      const result = await service.execute('search_products', maxSizeArguments);
+
+      expect(result).toEqual({
+        success: true,
+        count: 1,
+      });
+
+      // Verify the boundary-sized payload reaches the tool implementation.
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('tool execution', () => {
