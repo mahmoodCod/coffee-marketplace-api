@@ -83,6 +83,20 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('should not execute a tool when its arguments fail schema validation', async () => {
+      // Provide an invalid argument type that violates the tool schema.
+      const invalidArguments = JSON.stringify({
+        query: 123,
+      });
+
+      await expect(
+        service.execute('search_products', invalidArguments),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // Invalid arguments must never reach the tool implementation.
+      expect(validTool.execute).not.toHaveBeenCalled();
+    });
+
     it('should reject arguments with additional properties', async () => {
       // Prevent callers from passing properties not explicitly defined in the schema.
       await expect(
@@ -338,7 +352,7 @@ describe('ToolExecutorService', () => {
     it('should reject multibyte UTF-8 outputs larger than 32 KB', async () => {
       // Create an output containing multibyte Persian characters.
       const expectedResult = {
-        data: 'ق'.repeat(11_000),
+        data: 'ق'.repeat(16_400),
       };
 
       const serializedResult = JSON.stringify(expectedResult);
