@@ -1390,5 +1390,108 @@ describe('SupportChatService', () => {
         'نتیجه جستجوی عربیکا دریافت شد؛ جستجوی روبوستا ناموفق بود.',
       );
     });
+
+    it('should include registered tool definitions in subsequent AI requests', async () => {
+      const registeredTools = [
+        {
+          type: 'function',
+          function: {
+            name: 'search_products',
+            description: 'Search active marketplace products.',
+            parameters: {
+              type: 'object',
+              properties: {
+                query: {
+                  type: 'string',
+                },
+              },
+              required: ['query'],
+              additionalProperties: false,
+            },
+          },
+        },
+      ];
+
+      toolRegistryMock.getDefinitions.mockReturnValue(registeredTools);
+
+      const firstToolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_search_round_001',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      const secondToolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_search_round_002',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه روبوستا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(firstToolCallResponse as never)
+        .mockResolvedValueOnce(secondToolCallResponse as never)
+        .mockResolvedValueOnce(
+          mockAiResponse('اطلاعات محصولات با موفقیت بررسی شد.'),
+        );
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [],
+      });
+
+      await service.sendMessage('سلام', undefined, authenticatedUser);
+
+      expect(aiCreateSpy).toHaveBeenCalledTimes(3);
+
+      const secondAiRequest = aiCreateSpy.mock.calls[1][0] as {
+        tools?: unknown[];
+      };
+
+      const thirdAiRequest = aiCreateSpy.mock.calls[2][0] as {
+        tools?: unknown[];
+      };
+
+      // Tool definitions must remain available throughout the tool execution flow.
+      expect(secondAiRequest.tools).toEqual(registeredTools);
+      expect(thirdAiRequest.tools).toEqual(registeredTools);
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(2);
+    });
   });
 });
