@@ -405,6 +405,50 @@ describe('SupportChatService', () => {
       expect(toolMessage?.content).not.toContain('"productIds"');
     });
 
+    it('should prevent executing more than five tool calls per request', async () => {
+      const toolCalls = Array.from({ length: 6 }, (_, index) => ({
+        id: `call_search_products_${index + 1}`,
+        type: 'function' as const,
+        function: {
+          name: 'search_products',
+          arguments: JSON.stringify({
+            query: `قهوه ${index + 1}`,
+          }),
+        },
+      }));
+
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: toolCalls,
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce(mockAiResponse('پاسخ نهایی آزمایشی'));
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 0,
+        products: [],
+      });
+
+      await service.sendMessage('سلام', undefined, authenticatedUser);
+
+      // Only five tool calls should be executed.
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(5);
+
+      // The AI model should receive the final response request.
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+    });
+
     it('should create a conversation when the client does not provide one', async () => {
       await service.sendMessage('سلام', undefined, authenticatedUser);
 
