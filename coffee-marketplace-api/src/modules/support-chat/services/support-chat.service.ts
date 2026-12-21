@@ -896,7 +896,7 @@ export class SupportChatService {
               products.map((product) => {
                 const inventory = product.inventory;
                 const availableStock = inventory
-                  ? inventory.stock - inventory.reservedStock
+                  ? Math.max(inventory.stock - inventory.reservedStock, 0)
                   : null;
 
                 return {
