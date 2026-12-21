@@ -1,4 +1,3 @@
-
 import { ToolRegistryService } from '../../tools/services/tool-registry.service';
 import { SearchProductsTool } from '../search-products.tool';
 import { SupportChatToolsBootstrap } from '../support-chat-tools.bootstrap';
