@@ -349,6 +349,27 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
 
+    it('should not return oversized tool output to the caller', async () => {
+      // Simulate a tool returning a payload larger than the output limit.
+      const oversizedResult = {
+        data: 'a'.repeat(33 * 1024),
+      };
+
+      validTool.execute.mockResolvedValue(oversizedResult);
+
+      const execution = service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      await expect(execution).rejects.toBeInstanceOf(
+        InternalServerErrorException,
+      );
+
+      // Confirm the tool ran, but its oversized result was rejected.
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
+
     it('should reject multibyte UTF-8 outputs larger than 32 KB', async () => {
       // Create an output containing multibyte Persian characters.
       const expectedResult = {
