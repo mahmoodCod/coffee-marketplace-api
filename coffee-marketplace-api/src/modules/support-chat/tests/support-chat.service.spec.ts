@@ -1553,5 +1553,64 @@ describe('SupportChatService', () => {
         'قهوه عربیکا و روبوستا هر دو در نتایج بررسی شدند.',
       );
     });
+
+    it('should reject an empty AI response after successful tool execution', async () => {
+      const toolCallResponse = {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'call_empty_final_response_001',
+                  type: 'function' as const,
+                  function: {
+                    name: 'search_products',
+                    arguments: JSON.stringify({
+                      query: 'قهوه عربیکا',
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      };
+
+      aiCreateSpy
+        .mockResolvedValueOnce(toolCallResponse as never)
+        .mockResolvedValueOnce({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: '',
+                tool_calls: [],
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        } as never);
+
+      toolExecutorMock.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+        products: [
+          {
+            title: 'قهوه عربیکا',
+            price: 250000,
+          },
+        ],
+      });
+
+      await expect(
+        service.sendMessage('سلام', undefined, authenticatedUser),
+      ).rejects.toThrow(ServiceUnavailableException);
+
+      expect(toolExecutorMock.execute).toHaveBeenCalledTimes(1);
+      expect(aiCreateSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });
