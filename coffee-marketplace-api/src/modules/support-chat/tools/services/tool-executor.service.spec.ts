@@ -148,25 +148,28 @@ describe('ToolExecutorService', () => {
     });
   });
 
-  describe('execution timeout', () => {
-    it('should reject tools that exceed the execution time limit', async () => {
-      // Use fake timers to test the timeout without waiting 15 real seconds.
-      jest.useFakeTimers();
+  it('should reject tools that exceed the execution time limit', async () => {
+    // Use fake timers to test the timeout without waiting 15 real seconds.
+    jest.useFakeTimers();
 
-      // Simulate a tool operation that never resolves.
-      validTool.execute.mockImplementation(() => new Promise(() => undefined));
+    // Simulate a tool operation that never resolves.
+    validTool.execute.mockImplementation(() => new Promise(() => undefined));
 
-      const execution = service.execute(
-        'search_products',
-        JSON.stringify({ query: 'arabica' }),
-      );
+    const execution = service.execute(
+      'search_products',
+      JSON.stringify({ query: 'arabica' }),
+    );
 
-      // Advance time until the configured execution timeout is reached.
-      await jest.advanceTimersByTimeAsync(15_000);
+    // Attach the rejection handler before advancing the fake timers.
+    const rejectionAssertion = expect(execution).rejects.toBeInstanceOf(
+      RequestTimeoutException,
+    );
 
-      // Verify that the executor rejects the timed-out operation.
-      await expect(execution).rejects.toBeInstanceOf(RequestTimeoutException);
-    });
+    // Advance time until the configured execution timeout is reached.
+    await jest.advanceTimersByTimeAsync(15_000);
+
+    // Verify that the executor rejects the timed-out operation.
+    await rejectionAssertion;
   });
 
   describe('output validation', () => {
