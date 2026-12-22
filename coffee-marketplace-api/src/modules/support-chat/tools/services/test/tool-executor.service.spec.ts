@@ -270,6 +270,18 @@ describe('ToolExecutorService', () => {
     expect(validTool.execute).not.toHaveBeenCalled();
   });
 
+  it('should reject malformed JSON before compiling the schema', async () => {
+    // Track schema compilation to verify malformed JSON is rejected early.
+    const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+    await expect(service.execute(validTool.name, '{"query":')).rejects.toThrow(
+      'The tool arguments must be valid JSON.',
+    );
+
+    expect(compileSpy).not.toHaveBeenCalled();
+    expect(validTool.execute).not.toHaveBeenCalled();
+  });
+
   describe('validator caching', () => {
     it('should compile a tool schema only once across multiple executions', async () => {
       // Spy on Ajv compilation to verify that compiled validators are reused.
