@@ -122,6 +122,48 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('should preserve valid arguments without coercion or mutation', async () => {
+      // Define a schema that accepts a string and an optional property.
+      const customTool = {
+        ...validTool,
+        name: 'custom_tool',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: {
+              type: 'string',
+            },
+            limit: {
+              type: 'integer',
+              default: 10,
+            },
+          },
+          required: ['query'],
+          additionalProperties: false,
+        },
+        execute: jest.fn().mockResolvedValue({
+          success: true,
+        }),
+      };
+
+      mockToolRegistry.get.mockReturnValue(customTool);
+
+      const arguments_ = {
+        query: 'arabica',
+      };
+
+      const originalArguments = { ...arguments_ };
+
+      await service.execute('custom_tool', JSON.stringify(arguments_));
+
+      // Validation must not add schema defaults or mutate input values.
+      expect(arguments_).toEqual(originalArguments);
+
+      expect(customTool.execute).toHaveBeenCalledWith({
+        query: 'arabica',
+      });
+    });
+
     it('should reject arguments larger than 8 KB', async () => {
       // Generate an argument payload that exceeds the configured input limit.
       const oversizedArguments = JSON.stringify({
