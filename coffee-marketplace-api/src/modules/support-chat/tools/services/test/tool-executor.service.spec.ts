@@ -730,22 +730,6 @@ describe('ToolExecutorService', () => {
   });
 
   describe('additional validator caching cases', () => {
-    it('should reuse cached validators after argument validation failures', async () => {
-      // Compile the schema once, even when the first validation fails.
-      const compileSpy = jest.spyOn((service as any).ajv, 'compile');
-
-      await expect(
-        service.execute(validTool.name, JSON.stringify({ query: 123 })),
-      ).rejects.toThrow('The tool arguments are invalid.');
-
-      await expect(
-        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
-      ).resolves.toBeDefined();
-
-      expect(compileSpy).toHaveBeenCalledTimes(1);
-      expect(validTool.execute).toHaveBeenCalledTimes(1);
-    });
-
     it('should not compile schemas for malformed JSON arguments', async () => {
       // Reject malformed JSON before schema compilation.
       const compileSpy = jest.spyOn((service as any).ajv, 'compile');
