@@ -843,5 +843,14 @@ describe('ToolExecutorService', () => {
       expect(result).toEqual(expectedResult);
       expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
+
+    it('should reject outputs that cannot be serialized as JSON objects', async () => {
+      // Simulate a tool returning a function instead of a valid JSON object.
+      validTool.execute.mockResolvedValue(() => 'unexpected');
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).rejects.toThrow('The tool returned an unsupported output.');
+    });
   });
 });
