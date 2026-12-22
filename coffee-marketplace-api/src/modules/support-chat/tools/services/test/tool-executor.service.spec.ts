@@ -861,5 +861,27 @@ describe('ToolExecutorService', () => {
         service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
       ).rejects.toThrow('The tool returned an unsupported output.');
     });
+
+    it('should accept valid array outputs', async () => {
+      // Simulate a tool returning a valid list of products.
+      const output = [
+        {
+          id: 'product-1',
+          title: 'قهوه عربیکا',
+          price: 250000,
+        },
+        {
+          id: 'product-2',
+          title: 'قهوه روبوستا',
+          price: 180000,
+        },
+      ];
+
+      validTool.execute.mockResolvedValue(output);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
+      ).resolves.toEqual(output);
+    });
   });
 });
