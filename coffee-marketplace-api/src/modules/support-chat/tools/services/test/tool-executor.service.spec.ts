@@ -679,5 +679,36 @@ describe('ToolExecutorService', () => {
       expect(result).toEqual(expectedResult);
       expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
+
+    it('should accept Persian UTF-8 outputs within the size limit', async () => {
+      // Create a Persian response that remains below the UTF-8 byte limit.
+      const expectedResult = {
+        success: true,
+        message: 'اطلاعات محصول با موفقیت دریافت شد.',
+        product: {
+          title: 'قهوه عربیکا',
+          description: 'قهوه با عطر و طعم ملایم',
+          availableStock: 8,
+        },
+      };
+
+      const serializedResult = JSON.stringify(expectedResult);
+
+      // Verify the serialized Persian response remains within 32 KB.
+      expect(Buffer.byteLength(serializedResult, 'utf8')).toBeLessThanOrEqual(
+        32 * 1024,
+      );
+
+      validTool.execute.mockResolvedValue(expectedResult);
+
+      const result = await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Verify Persian content is returned without modification.
+      expect(result).toEqual(expectedResult);
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
   });
 });
