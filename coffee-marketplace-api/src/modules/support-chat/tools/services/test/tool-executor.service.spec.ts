@@ -254,6 +254,66 @@ describe('ToolExecutorService', () => {
       // Invalid schemas must never reach the tool implementation.
       expect(invalidTool.execute).not.toHaveBeenCalled();
     });
+
+    it('should compile and cache separate validators for different tools', async () => {
+      // Define a second tool with a different argument schema.
+      const secondTool = {
+        name: 'get_product_details',
+        description: 'Get marketplace product details.',
+        parameters: {
+          type: 'object',
+          properties: {
+            productId: {
+              type: 'string',
+              minLength: 1,
+            },
+          },
+          required: ['productId'],
+          additionalProperties: false,
+        },
+        execute: jest.fn().mockResolvedValue({
+          success: true,
+        }),
+      };
+
+      // Return the appropriate tool for each registry lookup.
+      mockToolRegistry.get.mockImplementation((toolName: string) => {
+        if (toolName === 'search_products') {
+          return validTool;
+        }
+
+        if (toolName === 'get_product_details') {
+          return secondTool;
+        }
+
+        return undefined;
+      });
+
+      // Execute both tools using their own argument schemas.
+      await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      await service.execute(
+        'get_product_details',
+        JSON.stringify({ productId: 'product-123' }),
+      );
+
+      // Verify that each tool has its own compiled validator.
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+      expect(secondTool.execute).toHaveBeenCalledTimes(1);
+
+      // Verify that the second tool rejects arguments from the first schema.
+      await expect(
+        service.execute(
+          'get_product_details',
+          JSON.stringify({ query: 'arabica' }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(secondTool.execute).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('tool execution', () => {
