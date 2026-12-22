@@ -183,6 +183,16 @@ describe('ToolExecutorService', () => {
       // Verify the boundary-sized payload reaches the tool implementation.
       expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
+
+    it('should reject null arguments before tool execution', async () => {
+      // Null is valid JSON but cannot be used as a tool argument object.
+      await expect(
+        service.execute('search_products', 'null'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // Null arguments must never reach the tool implementation.
+      expect(validTool.execute).not.toHaveBeenCalled();
+    });
   });
 
   describe('validator caching', () => {
