@@ -673,6 +673,22 @@ describe('ToolExecutorService', () => {
     ).rejects.toThrow('The requested support tool could not be executed.');
   });
 
+  it('should return the tool result when execution completes before timeout', async () => {
+    // Simulate a tool that completes successfully before the timeout expires.
+    const expectedResult = {
+      success: true,
+      count: 2,
+    };
+
+    validTool.execute.mockResolvedValue(expectedResult);
+
+    await expect(
+      service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+    ).resolves.toEqual(expectedResult);
+
+    expect(validTool.execute).toHaveBeenCalledTimes(1);
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
