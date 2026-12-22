@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 
 import { getRepositoryToken } from '@nestjs/typeorm';
 
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import { InventoryService } from '../services/inventory.service';
 
@@ -72,6 +72,132 @@ describe('InventoryService', () => {
     }).compile();
 
     service = module.get<InventoryService>(InventoryService);
+  });
+
+  /**
+   * ------------------------------------------------------------------------
+   * createForProduct Tests
+   * ------------------------------------------------------------------------
+   */
+  describe('createForProduct', () => {
+    const productId = 'product-id';
+
+    const createdInventory = {
+      id: 'inventory-id',
+      product: { id: productId },
+      stock: 10,
+      reservedStock: 0,
+    } as Inventory;
+
+    it('should create inventory with default stock when no manager is provided', async () => {
+      inventoriesRepository.findOne!.mockResolvedValue(null);
+      inventoriesRepository.create!.mockReturnValue(createdInventory);
+      inventoriesRepository.save!.mockResolvedValue(createdInventory);
+
+      const result = await service.createForProduct(productId);
+
+      expect(inventoriesRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          product: { id: productId },
+        },
+      });
+
+      expect(inventoriesRepository.create).toHaveBeenCalledWith({
+        product: { id: productId },
+        stock: 0,
+        reservedStock: 0,
+      });
+
+      expect(inventoriesRepository.save).toHaveBeenCalledWith(createdInventory);
+
+      expect(result).toEqual(createdInventory);
+    });
+
+    it('should create inventory using the transaction-scoped repository', async () => {
+      const transactionRepository = {
+        findOne: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockReturnValue(createdInventory),
+        save: jest.fn().mockResolvedValue(createdInventory),
+      };
+
+      const manager = {
+        getRepository: jest.fn().mockReturnValue(transactionRepository),
+      } as unknown as EntityManager;
+
+      const result = await service.createForProduct(productId, 10, manager);
+
+      expect(manager.getRepository).toHaveBeenCalledWith(Inventory);
+
+      expect(transactionRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          product: { id: productId },
+        },
+      });
+
+      expect(transactionRepository.create).toHaveBeenCalledWith({
+        product: { id: productId },
+        stock: 10,
+        reservedStock: 0,
+      });
+
+      expect(transactionRepository.save).toHaveBeenCalledWith(createdInventory);
+
+      expect(inventoriesRepository.findOne).not.toHaveBeenCalled();
+      expect(inventoriesRepository.create).not.toHaveBeenCalled();
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
+
+      expect(result).toEqual(createdInventory);
+    });
+
+    it('should return existing inventory without creating a duplicate', async () => {
+      inventoriesRepository.findOne!.mockResolvedValue(createdInventory);
+
+      const result = await service.createForProduct(productId, 20);
+
+      expect(result).toEqual(createdInventory);
+      expect(inventoriesRepository.create).not.toHaveBeenCalled();
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
+    });
+
+    it.each([-1, 1.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1])(
+      'should reject invalid initial stock: %s',
+      async (stock) => {
+        await expect(
+          service.createForProduct(productId, stock),
+        ).rejects.toThrow(BadRequestException);
+
+        expect(inventoriesRepository.findOne).not.toHaveBeenCalled();
+        expect(inventoriesRepository.create).not.toHaveBeenCalled();
+        expect(inventoriesRepository.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should propagate repository lookup errors', async () => {
+      const databaseError = new Error('Database lookup failed');
+
+      inventoriesRepository.findOne!.mockRejectedValue(databaseError);
+
+      await expect(service.createForProduct(productId, 10)).rejects.toThrow(
+        databaseError,
+      );
+
+      expect(inventoriesRepository.create).not.toHaveBeenCalled();
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should propagate repository save errors', async () => {
+      const databaseError = new Error('Inventory save failed');
+
+      inventoriesRepository.findOne!.mockResolvedValue(null);
+      inventoriesRepository.create!.mockReturnValue(createdInventory);
+      inventoriesRepository.save!.mockRejectedValue(databaseError);
+
+      await expect(service.createForProduct(productId, 10)).rejects.toThrow(
+        databaseError,
+      );
+
+      expect(inventoriesRepository.save).toHaveBeenCalledWith(createdInventory);
+    });
   });
 
   /**
@@ -271,9 +397,9 @@ describe('InventoryService', () => {
     });
 
     it('should throw error when update dto is empty', async () => {
-      await expect(
-        service.updateInventory('product-id', {}),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.updateInventory('product-id', {})).rejects.toThrow(
+        BadRequestException,
+      );
 
       expect(inventoriesRepository.save).not.toHaveBeenCalled();
     });
