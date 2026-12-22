@@ -6,6 +6,7 @@ import { SYSTEM_ROLES } from '../../../common/constants/system-roles.constant';
 
 import type { JwtPayload } from '../../auth/interfaces/jwt-payload.interface';
 import { ProductStatus } from '../enums';
+import { Product } from '../entities/product.entity';
 
 describe('ProductService', () => {
   let service: ProductService;
@@ -869,19 +870,76 @@ describe('ProductService', () => {
    * ------------------------------------------------------------------------
    */
   describe('findOne', () => {
-    /**
-     * ------------------------------------------------------------------------
-     * Should return product details
-     * ------------------------------------------------------------------------
-     */
-    it('should return product details', async () => {
+    const testProductId = '750e8400-e29b-41d4-a716-446655440000';
+    const testSellerId = '850e8400-e29b-41d4-a716-446655440000';
+
+    it('should return product details successfully', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        title: 'قهوه عربیکا',
+        seller: {
+          id: testSellerId,
+        },
+      } as Product;
+
       productsRepository.findOne.mockResolvedValue(product);
 
-      const result = await service.findOne('product-id');
+      // Act
+      const result = await service.findOne(testProductId);
 
-      expect(productsRepository.findOne).toHaveBeenCalled();
+      // Assert
+      expect(result).toBe(product);
 
-      expect(result).toEqual(product);
+      expect(productsRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          id: testProductId,
+        },
+        relations: {
+          seller: true,
+        },
+      });
+    });
+
+    it('should throw NotFoundException when product does not exist', async () => {
+      // Arrange
+      productsRepository.findOne.mockResolvedValue(null);
+
+      // Act & Assert
+      await expect(service.findOne(testProductId)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should propagate repository errors', async () => {
+      // Arrange
+      const databaseError = new Error('Database connection failed');
+
+      productsRepository.findOne.mockRejectedValue(databaseError);
+
+      // Act & Assert
+      await expect(service.findOne(testProductId)).rejects.toThrow(
+        databaseError,
+      );
+    });
+
+    it('should return the exact product instance received from repository', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        title: 'قهوه روبوستا',
+        seller: {
+          id: testSellerId,
+        },
+      } as Product;
+
+      productsRepository.findOne.mockResolvedValue(product);
+
+      // Act
+      const result = await service.findOne(testProductId);
+
+      // Assert
+      expect(result).toBe(product);
     });
   });
 
