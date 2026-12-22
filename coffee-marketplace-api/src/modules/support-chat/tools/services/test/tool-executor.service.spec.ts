@@ -620,6 +620,21 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
 
+    it('should accept null outputs as valid JSON results', async () => {
+      // Null is a valid JSON value and can be safely serialized.
+      validTool.execute.mockResolvedValue(null);
+
+      const result = await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Verify that null is returned without being rejected.
+      expect(result).toBeNull();
+
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
+
     it('should reject outputs that cannot be serialized as JSON', async () => {
       // Create a circular reference that JSON.stringify cannot serialize.
       const circularResult: Record<string, unknown> = {};
