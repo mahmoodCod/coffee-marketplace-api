@@ -839,10 +839,15 @@ export class ProductService {
     quantity: number,
   ): Promise<Product> {
     /**
-     * Quantity must always be positive.
+     * Quantity must be a positive safe integer.
+     *
+     * Fractional, infinite, NaN, zero, and negative values
+     * are not valid product quantities.
      */
-    if (quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than zero.');
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new BadRequestException(
+        'Quantity must be a positive safe integer.',
+      );
     }
 
     /**

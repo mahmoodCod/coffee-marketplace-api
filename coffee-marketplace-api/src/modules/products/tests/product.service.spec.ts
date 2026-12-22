@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 
 import { ProductService } from '../services/product.service';
 
@@ -1099,6 +1103,23 @@ describe('ProductService', () => {
         NotFoundException,
       );
 
+      expect(productsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['negative quantity', -1],
+      ['fractional quantity', 1.5],
+      ['NaN quantity', NaN],
+      ['positive infinity', Infinity],
+      ['negative infinity', -Infinity],
+      ['unsafe integer', Number.MAX_SAFE_INTEGER + 1],
+    ])('should reject %s', async (_description, quantity) => {
+      // Act & Assert
+      await expect(
+        service.increaseSoldCount(testProductId, quantity),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(productsRepository.findOne).not.toHaveBeenCalled();
       expect(productsRepository.save).not.toHaveBeenCalled();
     });
   });
