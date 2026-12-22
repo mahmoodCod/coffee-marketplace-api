@@ -8,7 +8,7 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 
 import { Product } from '../entities/product.entity';
 import { UsersService } from '../../../modules/users/services/user.service';
@@ -17,7 +17,6 @@ import { CreateProductDto, UpdateProductDto } from '../dto';
 import { SYSTEM_ROLES } from '../../../common/constants/system-roles.constant';
 import { ProductStatus } from '../enums';
 import { InventoryService } from '../../inventoryes/services/inventory.service';
-import { DataSource } from 'typeorm/browser';
 
 /**
  * ------------------------------------------------------------------------
