@@ -598,6 +598,17 @@ describe('ToolExecutorService', () => {
       expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
 
+    it('should reject outputs containing BigInt values', async () => {
+      // Simulate a tool returning a value that cannot be serialized as JSON.
+      validTool.execute.mockResolvedValue({
+        data: BigInt(1),
+      });
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).rejects.toThrow('The tool returned an invalid output.');
+    });
+
     it('should reject multibyte UTF-8 outputs larger than 32 KB', async () => {
       // Create an output containing multibyte Persian characters.
       const expectedResult = {
