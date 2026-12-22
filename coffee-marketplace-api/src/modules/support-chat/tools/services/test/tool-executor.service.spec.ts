@@ -894,5 +894,16 @@ describe('ToolExecutorService', () => {
         service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
       ).resolves.toBe(output);
     });
+
+    it('should accept valid numeric outputs', async () => {
+      // Simulate a tool returning a numeric result.
+      const output = 250000;
+
+      validTool.execute.mockResolvedValue(output);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
+      ).resolves.toBe(output);
+    });
   });
 });
