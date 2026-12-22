@@ -83,7 +83,7 @@ describe('ProductService', () => {
       inventoryService as any,
     );
 
-    jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
   /**
@@ -1068,18 +1068,16 @@ describe('ProductService', () => {
     });
 
     it('should allow a zero discounted price', async () => {
-      // Arrange
       const product = {
         id: testProductId,
-        price: 350000,
+        price: 100000,
       } as Product;
 
       productsRepository.findOne.mockResolvedValue(product);
+      productsRepository.save.mockResolvedValue(product);
 
-      // Act
       await service.applyDiscountedPrice(testProductId, '0');
 
-      // Assert
       expect(product.price).toBe(0);
       expect(productsRepository.save).toHaveBeenCalledWith(product);
     });
