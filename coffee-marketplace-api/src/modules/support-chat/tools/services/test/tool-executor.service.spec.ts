@@ -905,5 +905,17 @@ describe('ToolExecutorService', () => {
         service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
       ).resolves.toBe(output);
     });
+
+    it.each([true, false])(
+      'should accept valid boolean output: %s',
+      async (output) => {
+        // Simulate a tool returning a boolean result.
+        validTool.execute.mockResolvedValue(output);
+
+        await expect(
+          service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
+        ).resolves.toBe(output);
+      },
+    );
   });
 });
