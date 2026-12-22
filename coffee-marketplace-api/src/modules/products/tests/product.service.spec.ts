@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { ProductService } from '../services/product.service';
 
@@ -1013,6 +1013,93 @@ describe('ProductService', () => {
       await expect(
         service.applyDiscountedPrice(testProductId, '280000'),
       ).rejects.toThrow(databaseError);
+    });
+  });
+
+  describe('increaseSoldCount', () => {
+    const testProductId = '750e8400-e29b-41d4-a716-446655440000';
+
+    it('should increase product sold count successfully', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        soldCount: 10,
+      } as Product;
+
+      productsRepository.findOne.mockResolvedValue(product);
+      productsRepository.save.mockImplementation(
+        async (entity) => entity as Product,
+      );
+
+      // Act
+      const result = await service.increaseSoldCount(testProductId, 3);
+
+      // Assert
+      expect(product.soldCount).toBe(13);
+      expect(result).toBe(product);
+      expect(productsRepository.save).toHaveBeenCalledWith(product);
+    });
+
+    it('should reject zero quantity', async () => {
+      // Act & Assert
+      await expect(service.increaseSoldCount(testProductId, 0)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      expect(productsRepository.findOne).not.toHaveBeenCalled();
+      expect(productsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should reject negative quantity', async () => {
+      // Act & Assert
+      await expect(
+        service.increaseSoldCount(testProductId, -2),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(productsRepository.findOne).not.toHaveBeenCalled();
+      expect(productsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when product does not exist', async () => {
+      // Arrange
+      productsRepository.findOne.mockResolvedValue(null);
+
+      // Act & Assert
+      await expect(service.increaseSoldCount(testProductId, 2)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(productsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should propagate repository save errors', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        soldCount: 10,
+      } as Product;
+
+      const databaseError = new Error('Database connection failed');
+
+      productsRepository.findOne.mockResolvedValue(product);
+      productsRepository.save.mockRejectedValue(databaseError);
+
+      // Act & Assert
+      await expect(service.increaseSoldCount(testProductId, 2)).rejects.toThrow(
+        databaseError,
+      );
+    });
+
+    it('should preserve the original sold count when product lookup fails', async () => {
+      // Arrange
+      productsRepository.findOne.mockResolvedValue(null);
+
+      // Act & Assert
+      await expect(service.increaseSoldCount(testProductId, 5)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(productsRepository.save).not.toHaveBeenCalled();
     });
   });
 
