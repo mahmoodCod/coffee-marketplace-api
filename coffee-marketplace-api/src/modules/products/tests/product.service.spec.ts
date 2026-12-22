@@ -1160,5 +1160,179 @@ describe('ProductService', () => {
 
       expect(result).toEqual([product]);
     });
+
+    describe('adminUpdate', () => {
+      const testProductId = '750e8400-e29b-41d4-a716-446655440000';
+
+      it('should update product title successfully', async () => {
+        // Arrange
+        const product = {
+          id: testProductId,
+          title: 'Old title',
+          description: 'Original description',
+          price: 350000,
+        } as Product;
+
+        productsRepository.findOne.mockResolvedValue(product);
+        productsRepository.save.mockImplementation(
+          async (entity) => entity as Product,
+        );
+
+        // Act
+        const result = await service.adminUpdate(testProductId, {
+          title: 'New title',
+        });
+
+        // Assert
+        expect(product.title).toBe('New title');
+        expect(product.description).toBe('Original description');
+        expect(product.price).toBe(350000);
+        expect(result).toBe(product);
+
+        expect(productsRepository.findOne).toHaveBeenCalledWith({
+          where: { id: testProductId },
+        });
+        expect(productsRepository.save).toHaveBeenCalledWith(product);
+      });
+
+      it('should update all supported fields', async () => {
+        // Arrange
+        const product = {
+          id: testProductId,
+          title: 'Old title',
+          description: 'Old description',
+          price: 350000,
+        } as Product;
+
+        productsRepository.findOne.mockResolvedValue(product);
+
+        // Act
+        const result = await service.adminUpdate(testProductId, {
+          title: 'New title',
+          description: 'New description',
+          price: 280000,
+        });
+
+        // Assert
+        expect(result.title).toBe('New title');
+        expect(result.description).toBe('New description');
+        expect(result.price).toBe(280000);
+        expect(productsRepository.save).toHaveBeenCalledWith(product);
+      });
+
+      it('should preserve existing values when optional fields are omitted', async () => {
+        // Arrange
+        const product = {
+          id: testProductId,
+          title: 'Original title',
+          description: 'Original description',
+          price: 350000,
+        } as Product;
+
+        productsRepository.findOne.mockResolvedValue(product);
+
+        // Act
+        await service.adminUpdate(testProductId, {});
+
+        // Assert
+        expect(product.title).toBe('Original title');
+        expect(product.description).toBe('Original description');
+        expect(product.price).toBe(350000);
+        expect(productsRepository.save).toHaveBeenCalledWith(product);
+      });
+
+      it('should throw NotFoundException when product does not exist', async () => {
+        // Arrange
+        productsRepository.findOne.mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+          service.adminUpdate(testProductId, {
+            title: 'New title',
+          }),
+        ).rejects.toThrow(NotFoundException);
+
+        expect(productsRepository.save).not.toHaveBeenCalled();
+      });
+
+      it('should propagate repository save errors', async () => {
+        // Arrange
+        const product = {
+          id: testProductId,
+          title: 'Old title',
+          description: 'Old description',
+          price: 350000,
+        } as Product;
+
+        const databaseError = new Error('Database connection failed');
+
+        productsRepository.findOne.mockResolvedValue(product);
+        productsRepository.save.mockRejectedValue(databaseError);
+
+        // Act & Assert
+        await expect(
+          service.adminUpdate(testProductId, {
+            title: 'New title',
+          }),
+        ).rejects.toThrow(databaseError);
+      });
+    });
+
+    describe('adminDelete', () => {
+      const testProductId = '750e8400-e29b-41d4-a716-446655440000';
+
+      it('should soft delete product successfully', async () => {
+        // Arrange
+        const product = {
+          id: testProductId,
+          title: 'قهوه عربیکا',
+        } as Product;
+
+        productsRepository.findOne.mockResolvedValue(product);
+        productsRepository.softRemove.mockResolvedValue(product);
+
+        // Act
+        const result = await service.adminDelete(testProductId);
+
+        // Assert
+        expect(result).toBe(product);
+
+        expect(productsRepository.findOne).toHaveBeenCalledWith({
+          where: { id: testProductId },
+        });
+
+        expect(productsRepository.softRemove).toHaveBeenCalledWith(product);
+      });
+
+      it('should throw NotFoundException when product does not exist', async () => {
+        // Arrange
+        productsRepository.findOne.mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(service.adminDelete(testProductId)).rejects.toThrow(
+          NotFoundException,
+        );
+
+        expect(productsRepository.softRemove).not.toHaveBeenCalled();
+      });
+
+      it('should propagate repository soft delete errors', async () => {
+        // Arrange
+        const product = {
+          id: testProductId,
+          title: 'قهوه عربیکا',
+        } as Product;
+
+        const databaseError = new Error('Database connection failed');
+
+        productsRepository.findOne.mockResolvedValue(product);
+        productsRepository.softRemove.mockRejectedValue(databaseError);
+
+        // Act & Assert
+        await expect(service.adminDelete(testProductId)).rejects.toThrow(
+          databaseError,
+        );
+      });
+    });
   });
 });
