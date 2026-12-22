@@ -76,6 +76,18 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('should not execute a tool when arguments are provided as an array', async () => {
+      // Arrays are valid JSON but are not valid tool argument objects.
+      const arrayArguments = JSON.stringify(['arabica']);
+
+      await expect(
+        service.execute('search_products', arrayArguments),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // Array arguments must be rejected before tool execution.
+      expect(validTool.execute).not.toHaveBeenCalled();
+    });
+
     it('should reject arguments that do not match the schema', async () => {
       // The query property must be a string according to the tool schema.
       await expect(
