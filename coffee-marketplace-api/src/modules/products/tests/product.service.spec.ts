@@ -943,6 +943,79 @@ describe('ProductService', () => {
     });
   });
 
+  describe('applyDiscountedPrice', () => {
+    const testProductId = '750e8400-e29b-41d4-a716-446655440000';
+
+    it('should apply discounted price successfully', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        price: 350000,
+        seller: {
+          id: '850e8400-e29b-41d4-a716-446655440000',
+        },
+      } as Product;
+
+      productsRepository.findOne.mockResolvedValue(product);
+      productsRepository.save.mockImplementation(
+        async (entity) => entity as Product,
+      );
+
+      // Act
+      await service.applyDiscountedPrice(testProductId, '280000');
+
+      // Assert
+      expect(product.price).toBe(280000);
+      expect(productsRepository.save).toHaveBeenCalledWith(product);
+    });
+
+    it('should convert discounted price from string to number', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        price: 350000,
+      } as Product;
+
+      productsRepository.findOne.mockResolvedValue(product);
+
+      // Act
+      await service.applyDiscountedPrice(testProductId, '125000.50');
+
+      // Assert
+      expect(product.price).toBe(125000.5);
+    });
+
+    it('should throw NotFoundException when product does not exist', async () => {
+      // Arrange
+      productsRepository.findOne.mockResolvedValue(null);
+
+      // Act & Assert
+      await expect(
+        service.applyDiscountedPrice(testProductId, '280000'),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(productsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should propagate repository save errors', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        price: 350000,
+      } as Product;
+
+      const databaseError = new Error('Database connection failed');
+
+      productsRepository.findOne.mockResolvedValue(product);
+      productsRepository.save.mockRejectedValue(databaseError);
+
+      // Act & Assert
+      await expect(
+        service.applyDiscountedPrice(testProductId, '280000'),
+      ).rejects.toThrow(databaseError);
+    });
+  });
+
   /**
    * ------------------------------------------------------------------------
    * Find Seller Products Tests
