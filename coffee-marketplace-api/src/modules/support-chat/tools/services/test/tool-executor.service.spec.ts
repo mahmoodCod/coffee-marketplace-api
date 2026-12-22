@@ -883,5 +883,16 @@ describe('ToolExecutorService', () => {
         service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
       ).resolves.toEqual(output);
     });
+
+    it('should accept valid string outputs', async () => {
+      // Simulate a tool returning a valid text response.
+      const output = 'Product search completed successfully.';
+
+      validTool.execute.mockResolvedValue(output);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'coffee' })),
+      ).resolves.toBe(output);
+    });
   });
 });
