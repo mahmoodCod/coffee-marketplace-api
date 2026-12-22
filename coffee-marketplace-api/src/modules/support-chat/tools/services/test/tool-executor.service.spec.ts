@@ -282,6 +282,27 @@ describe('ToolExecutorService', () => {
     expect(validTool.execute).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['null', 'null'],
+    ['array', '[]'],
+    ['string', '"arabica"'],
+    ['number', '123'],
+    ['boolean', 'true'],
+  ])(
+    'should reject %s arguments before compiling the schema',
+    async (_type, rawArguments) => {
+      // Track schema compilation to verify non-object arguments are rejected early.
+      const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+      await expect(
+        service.execute(validTool.name, rawArguments),
+      ).rejects.toThrow('The tool arguments must be a JSON object.');
+
+      expect(compileSpy).not.toHaveBeenCalled();
+      expect(validTool.execute).not.toHaveBeenCalled();
+    },
+  );
+
   describe('validator caching', () => {
     it('should compile a tool schema only once across multiple executions', async () => {
       // Spy on Ajv compilation to verify that compiled validators are reused.
