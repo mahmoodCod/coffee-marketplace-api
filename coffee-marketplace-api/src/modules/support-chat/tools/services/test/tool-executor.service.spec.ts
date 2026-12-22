@@ -963,5 +963,20 @@ describe('ToolExecutorService', () => {
         service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
       ).rejects.toThrow('The tool returned an invalid output.');
     });
+
+    it('should not return oversized output to the caller', async () => {
+      // Simulate a tool returning an output larger than the allowed limit.
+      const oversizedOutput = {
+        data: 'a'.repeat(40 * 1024),
+      };
+
+      validTool.execute.mockResolvedValue(oversizedOutput);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).rejects.toThrow('The tool output exceeded the allowed size.');
+
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
   });
 });
