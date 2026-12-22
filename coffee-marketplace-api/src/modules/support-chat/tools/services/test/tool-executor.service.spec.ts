@@ -649,5 +649,35 @@ describe('ToolExecutorService', () => {
         ),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
+
+    it('should accept valid nested JSON outputs', async () => {
+      // Simulate a realistic nested product response from a support tool.
+      const expectedResult = {
+        success: true,
+        product: {
+          title: 'قهوه عربیکا',
+          pricing: {
+            price: 350000,
+            originalPrice: 400000,
+          },
+          inventory: {
+            stock: 10,
+            reservedStock: 2,
+            availableStock: 8,
+          },
+        },
+      };
+
+      validTool.execute.mockResolvedValue(expectedResult);
+
+      const result = await service.execute(
+        'search_products',
+        JSON.stringify({ query: 'arabica' }),
+      );
+
+      // Verify nested JSON output is returned without modification.
+      expect(result).toEqual(expectedResult);
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
   });
 });
