@@ -705,14 +705,29 @@ export class ProductService {
   /**
    * Updates the selling price of a product after
    * a product discount has been applied.
+   *
+   * The discounted price must be a valid non-negative number.
+   * A zero price is allowed for fully discounted products.
    */
   async applyDiscountedPrice(
     productId: string,
     discountedPrice: string,
   ): Promise<void> {
+    const normalizedPrice = discountedPrice.trim();
+    const numericPrice = Number(normalizedPrice);
+
+    // Reject empty, negative, and non-finite discounted prices.
+    if (
+      normalizedPrice.length === 0 ||
+      !Number.isFinite(numericPrice) ||
+      numericPrice < 0
+    ) {
+      throw new BadRequestException('Invalid discounted price.');
+    }
+
     const product = await this.findProductOrFail(productId);
 
-    product.price = Number(discountedPrice);
+    product.price = numericPrice;
 
     await this.productsRepository.save(product);
   }

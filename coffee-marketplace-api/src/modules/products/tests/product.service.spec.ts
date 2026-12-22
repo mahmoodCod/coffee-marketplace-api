@@ -1047,6 +1047,42 @@ describe('ProductService', () => {
         service.applyDiscountedPrice(testProductId, '280000'),
       ).rejects.toThrow(databaseError);
     });
+
+    it.each([
+      ['empty string', ''],
+      ['whitespace', '   '],
+      ['invalid string', 'abc'],
+      ['negative price', '-100'],
+      ['NaN', 'NaN'],
+      ['positive infinity', 'Infinity'],
+      ['negative infinity', '-Infinity'],
+    ])('should reject %s as an invalid discounted price', async (_, price) => {
+      // Act & Assert
+      await expect(
+        service.applyDiscountedPrice(testProductId, price),
+      ).rejects.toThrow(BadRequestException);
+
+      // Invalid prices must be rejected before accessing the repository.
+      expect(productsRepository.findOne).not.toHaveBeenCalled();
+      expect(productsRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should allow a zero discounted price', async () => {
+      // Arrange
+      const product = {
+        id: testProductId,
+        price: 350000,
+      } as Product;
+
+      productsRepository.findOne.mockResolvedValue(product);
+
+      // Act
+      await service.applyDiscountedPrice(testProductId, '0');
+
+      // Assert
+      expect(product.price).toBe(0);
+      expect(productsRepository.save).toHaveBeenCalledWith(product);
+    });
   });
 
   describe('increaseSoldCount', () => {
