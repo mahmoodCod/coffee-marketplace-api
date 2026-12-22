@@ -866,6 +866,35 @@ describe('ProductService', () => {
 
       expect(result).toEqual([product]);
     });
+
+    it('should return an empty array when no active products exist', async () => {
+      // Arrange
+      productsRepository.find.mockResolvedValue([]);
+
+      // Act
+      const result = await service.findAll();
+
+      // Assert
+      expect(result).toEqual([]);
+      expect(productsRepository.find).toHaveBeenCalledWith({
+        where: {
+          status: ProductStatus.ACTIVE,
+        },
+        order: {
+          createdAt: 'DESC',
+        },
+      });
+    });
+
+    it('should propagate repository errors', async () => {
+      // Arrange
+      const databaseError = new Error('Database connection failed');
+
+      productsRepository.find.mockRejectedValue(databaseError);
+
+      // Act & Assert
+      await expect(service.findAll()).rejects.toThrow(databaseError);
+    });
   });
 
   /**
@@ -1159,6 +1188,99 @@ describe('ProductService', () => {
       });
 
       expect(result).toEqual([product]);
+    });
+
+    it('should return an empty array when seller has no products', async () => {
+      // Arrange
+      productsRepository.find.mockResolvedValue([]);
+
+      // Act
+      const result = await service.findSellerProducts(
+        '850e8400-e29b-41d4-a716-446655440000',
+      );
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it('should filter products by seller ID', async () => {
+      // Arrange
+      const testSellerId = '850e8400-e29b-41d4-a716-446655440000';
+
+      productsRepository.find.mockResolvedValue([]);
+
+      // Act
+      await service.findSellerProducts(testSellerId);
+
+      // Assert
+      expect(productsRepository.find).toHaveBeenCalledWith({
+        where: {
+          seller: {
+            id: testSellerId,
+          },
+        },
+        order: {
+          createdAt: 'DESC',
+        },
+      });
+    });
+
+    it('should propagate repository errors', async () => {
+      // Arrange
+      const databaseError = new Error('Database connection failed');
+
+      productsRepository.find.mockRejectedValue(databaseError);
+
+      // Act & Assert
+      await expect(
+        service.findSellerProducts('850e8400-e29b-41d4-a716-446655440000'),
+      ).rejects.toThrow(databaseError);
+    });
+
+    describe('findAllAdmin', () => {
+      it('should return all products regardless of status', async () => {
+        // Arrange
+        const products = [
+          { id: 'product-1', status: ProductStatus.ACTIVE },
+          { id: 'product-2', status: ProductStatus.DRAFT },
+          { id: 'product-3', status: ProductStatus.ARCHIVED },
+        ] as Product[];
+
+        productsRepository.find.mockResolvedValue(products);
+
+        // Act
+        const result = await service.findAllAdmin();
+
+        // Assert
+        expect(result).toBe(products);
+
+        expect(productsRepository.find).toHaveBeenCalledWith({
+          order: {
+            createdAt: 'DESC',
+          },
+        });
+      });
+
+      it('should return an empty array when no products exist', async () => {
+        // Arrange
+        productsRepository.find.mockResolvedValue([]);
+
+        // Act
+        const result = await service.findAllAdmin();
+
+        // Assert
+        expect(result).toEqual([]);
+      });
+
+      it('should propagate repository errors', async () => {
+        // Arrange
+        const databaseError = new Error('Database connection failed');
+
+        productsRepository.find.mockRejectedValue(databaseError);
+
+        // Act & Assert
+        await expect(service.findAllAdmin()).rejects.toThrow(databaseError);
+      });
     });
 
     describe('adminUpdate', () => {
