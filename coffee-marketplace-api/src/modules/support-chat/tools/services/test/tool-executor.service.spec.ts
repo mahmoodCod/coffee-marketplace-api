@@ -389,6 +389,22 @@ describe('ToolExecutorService', () => {
     clearTimeoutSpy.mockRestore();
   });
 
+  it('should preserve internal server exceptions thrown by a tool', async () => {
+    // Simulate a tool intentionally throwing a NestJS internal server error.
+    const toolError = new InternalServerErrorException(
+      'Tool dependency is temporarily unavailable.',
+    );
+
+    validTool.execute.mockRejectedValue(toolError);
+
+    await expect(
+      service.execute('search_products', JSON.stringify({ query: 'arabica' })),
+    ).rejects.toBe(toolError);
+
+    // Verify the original exception is preserved without wrapping.
+    expect(validTool.execute).toHaveBeenCalledTimes(1);
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
