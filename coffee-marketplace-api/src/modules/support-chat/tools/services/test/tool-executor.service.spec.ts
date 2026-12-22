@@ -658,6 +658,21 @@ describe('ToolExecutorService', () => {
     ).rejects.toThrow('The requested support tool could not be executed.');
   });
 
+  it('should handle tools without an execute function', async () => {
+    // Simulate an incorrectly configured tool without an execute function.
+    const invalidTool = {
+      ...validTool,
+      name: 'missing_execute_tool',
+      execute: undefined,
+    };
+
+    mockToolRegistry.get.mockReturnValue(invalidTool as any);
+
+    await expect(
+      service.execute(invalidTool.name, JSON.stringify({ query: 'arabica' })),
+    ).rejects.toThrow('The requested support tool could not be executed.');
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
