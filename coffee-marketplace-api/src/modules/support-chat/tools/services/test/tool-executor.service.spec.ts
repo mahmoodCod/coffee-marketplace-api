@@ -852,5 +852,14 @@ describe('ToolExecutorService', () => {
         service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
       ).rejects.toThrow('The tool returned an unsupported output.');
     });
+
+    it('should reject Symbol outputs as unsupported results', async () => {
+      // Simulate a tool returning a Symbol value that JSON cannot serialize.
+      validTool.execute.mockResolvedValue(Symbol('unsupported'));
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).rejects.toThrow('The tool returned an unsupported output.');
+    });
   });
 });
