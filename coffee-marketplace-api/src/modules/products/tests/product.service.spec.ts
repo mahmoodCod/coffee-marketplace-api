@@ -83,7 +83,7 @@ describe('ProductService', () => {
       inventoryService as any,
     );
 
-    jest.resetAllMocks();
+    jest.clearAllMocks();
   });
 
   /**

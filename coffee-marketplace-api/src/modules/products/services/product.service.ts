@@ -17,6 +17,7 @@ import { CreateProductDto, UpdateProductDto } from '../dto';
 import { SYSTEM_ROLES } from '../../../common/constants/system-roles.constant';
 import { ProductStatus } from '../enums';
 import { InventoryService } from '../../inventoryes/services/inventory.service';
+import { DataSource } from 'typeorm/browser';
 
 /**
  * ------------------------------------------------------------------------
@@ -48,6 +49,7 @@ export class ProductService {
     private readonly productsRepository: Repository<Product>,
     private readonly usersService: UsersService,
     private readonly inventoryService: InventoryService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -133,63 +135,48 @@ export class ProductService {
    * Create Product
    * ------------------------------------------------------------------------
    *
-   * Creates a new product owned by
-   * the authenticated seller.
+   * Creates a product and its initial inventory atomically.
    *
-   * Business Rules
-   * ------------------------------------------------------------------------
-   *
+   * Business Rules:
    * - Only sellers can create products.
    * - Product slug must be unique.
-   * - Product owner is always current seller.
+   * - Product owner is always the current seller.
+   * - Every product must have one inventory record.
+   * - Product and inventory creation must succeed together.
    * ------------------------------------------------------------------------
    */
   async create(
     currentUser: JwtPayload,
     dto: CreateProductDto,
   ): Promise<Product> {
-    /**
-     * Only sellers may create products.
-     */
+    // Only sellers may create products.
     if (currentUser.role !== SYSTEM_ROLES.SELLER) {
       throw new ForbiddenException('Only sellers can create products.');
     }
 
-    /**
-     * Slug must be unique.
-     */
+    // Validate slug before starting the transaction.
     await this.ensureSlugUnique(dto.slug);
 
-    /**
-     * Load seller.
-     */
+    // Load the seller before opening the transaction.
     const seller = await this.usersService.findById(currentUser.sub);
 
-    /**
-     * Create entity.
-     */
-    const product = this.productsRepository.create({
-      ...dto,
+    return this.dataSource.transaction(async (manager) => {
+      // Use the transaction-scoped repository for product persistence.
+      const productRepository = manager.getRepository(Product);
 
-      seller,
+      const product = productRepository.create({
+        ...dto,
+        seller,
+        status: dto.status ?? ProductStatus.DRAFT,
+      });
 
-      status: dto.status ?? ProductStatus.DRAFT,
+      const created = await productRepository.save(product);
+
+      // Create the initial inventory using the same transaction.
+      await this.inventoryService.createForProduct(created.id, 0, manager);
+
+      return created;
     });
-
-    /**
-     * Save product.
-     */
-    const created = await this.productsRepository.save(product);
-
-    /**
-     * Every product must have one inventory record.
-     *
-     * Create the initial inventory with zero stock
-     * immediately after product creation.
-     */
-    await this.inventoryService.createForProduct(created.id);
-
-    return created;
   }
 
   /**
@@ -574,16 +561,6 @@ export class ProductService {
       .orderBy('product.recommended', 'DESC')
       .addOrderBy('product.createdAt', 'DESC')
       .getMany();
-
-    console.log('Support chat products count:', products.length);
-    console.log(
-      'Support chat products:',
-      products.map((product) => ({
-        id: product.id,
-        title: product.title,
-        inventory: product.inventory,
-      })),
-    );
 
     return products;
   }
