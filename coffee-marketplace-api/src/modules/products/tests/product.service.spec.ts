@@ -12,6 +12,25 @@ describe('ProductService', () => {
 
   /**
    * ------------------------------------------------------------------------
+   * Mock Product Query Builder
+   * ------------------------------------------------------------------------
+   *
+   * Provides a chainable query builder for support chat product queries.
+   * ------------------------------------------------------------------------
+   */
+  const queryBuilder = {
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
+    getMany: jest.fn(),
+  };
+  /**
+   * ------------------------------------------------------------------------
    * Mock Product Repository
    * ------------------------------------------------------------------------
    *
@@ -30,6 +49,8 @@ describe('ProductService', () => {
     exists: jest.fn(),
 
     softRemove: jest.fn(),
+
+    createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
   };
 
   /**
@@ -116,6 +137,387 @@ describe('ProductService', () => {
    */
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  /**
+   * ------------------------------------------------------------------------
+   * Support Chat Product Search Tests
+   * ------------------------------------------------------------------------
+   */
+  describe('searchForSupportChat', () => {
+    beforeEach(() => {
+      queryBuilder.getMany.mockResolvedValue([]);
+    });
+
+    it('should return an empty array when the normalized query is empty', async () => {
+      const result = await service.searchForSupportChat(
+        'سلام لطفا محصولات فروشگاه را نشان دهید',
+      );
+
+      expect(result).toEqual([]);
+      expect(productsRepository.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('should normalize Persian and Arabic characters before searching', async () => {
+      await service.searchForSupportChat('سلام قهوه‌ي كلمبيا؟');
+
+      expect(productsRepository.createQueryBuilder).toHaveBeenCalledWith(
+        'product',
+      );
+
+      const whereCall = queryBuilder.andWhere.mock.calls[0];
+
+      expect(whereCall[1]).toEqual(
+        expect.objectContaining({
+          normalizedQuery: 'قهوه ی کلمبیا',
+          searchTerm: '%قهوه ی کلمبیا%',
+          similarityThreshold: 0.3,
+          keyword0: '%قهوه%',
+          keyword1: '%ی%',
+          keyword2: '%کلمبیا%',
+        }),
+      );
+    });
+
+    it('should remove common conversational words from the search query', async () => {
+      await service.searchForSupportChat(
+        'سلام لطفا آیا قهوه عربیکا در فروشگاه دارید؟',
+      );
+
+      const whereCall = queryBuilder.andWhere.mock.calls[0];
+
+      expect(whereCall[1].normalizedQuery).toBe('قهوه عربیکا');
+      expect(whereCall[1].keyword0).toBe('%قهوه%');
+      expect(whereCall[1].keyword1).toBe('%عربیکا%');
+    });
+
+    it('should search only active products', async () => {
+      await service.searchForSupportChat('قهوه عربیکا');
+
+      expect(queryBuilder.where).toHaveBeenCalledWith(
+        'product.status = :status',
+        {
+          status: ProductStatus.ACTIVE,
+        },
+      );
+    });
+
+    it('should join product inventory information', async () => {
+      await service.searchForSupportChat('قهوه عربیکا');
+
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'product.inventory',
+        'inventory',
+      );
+
+      expect(queryBuilder.select).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          'product.id',
+          'product.title',
+          'product.price',
+          'inventory.id',
+          'inventory.stock',
+          'inventory.reservedStock',
+        ]),
+      );
+    });
+
+    it('should include title similarity and keyword matching conditions', async () => {
+      await service.searchForSupportChat('قهوه عربیکا');
+
+      const [condition, parameters] = queryBuilder.andWhere.mock.calls[0];
+
+      expect(condition).toContain('product.title ILIKE :searchTerm');
+      expect(condition).toContain(
+        'similarity(product.title, :normalizedQuery)',
+      );
+      expect(condition).toContain('product.description ILIKE :keyword0');
+      expect(condition).toContain('product.originCountry ILIKE :keyword0');
+
+      expect(parameters).toEqual(
+        expect.objectContaining({
+          normalizedQuery: 'قهوه عربیکا',
+          similarityThreshold: 0.3,
+          keyword0: '%قهوه%',
+          keyword1: '%عربیکا%',
+        }),
+      );
+    });
+
+    it('should prioritize relevant products and limit results to five', async () => {
+      await service.searchForSupportChat('قهوه عربیکا');
+
+      expect(queryBuilder.addSelect).toHaveBeenCalledWith(
+        'similarity(product.title, :normalizedQuery)',
+        'title_similarity',
+      );
+
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+        'title_similarity',
+        'DESC',
+      );
+
+      expect(queryBuilder.addOrderBy).toHaveBeenNthCalledWith(
+        1,
+        'product.recommended',
+        'DESC',
+      );
+
+      expect(queryBuilder.addOrderBy).toHaveBeenNthCalledWith(
+        2,
+        'product.createdAt',
+        'DESC',
+      );
+
+      expect(queryBuilder.take).toHaveBeenCalledWith(5);
+    });
+
+    it('should return products returned by the query builder', async () => {
+      const products = [
+        {
+          id: 'product-1',
+          title: 'قهوه عربیکا',
+          inventory: {
+            stock: 10,
+            reservedStock: 2,
+          },
+        },
+      ];
+
+      queryBuilder.getMany.mockResolvedValue(products);
+
+      const result = await service.searchForSupportChat('قهوه عربیکا');
+
+      expect(result).toEqual(products);
+      expect(queryBuilder.getMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('should propagate query builder errors', async () => {
+      queryBuilder.getMany.mockRejectedValue(
+        new Error('Database connection failed'),
+      );
+
+      await expect(service.searchForSupportChat('قهوه عربیکا')).rejects.toThrow(
+        'Database connection failed',
+      );
+    });
+  });
+
+  /**
+   * ------------------------------------------------------------------------
+   * Find All Products For Support Chat Tests
+   * ------------------------------------------------------------------------
+   */
+  describe('findAllForSupportChat', () => {
+    it('should return active products with inventory information', async () => {
+      const products = [
+        {
+          id: 'product-1',
+          title: 'قهوه عربیکا',
+          inventory: {
+            stock: 10,
+            reservedStock: 2,
+          },
+        },
+      ];
+
+      queryBuilder.getMany.mockResolvedValue(products);
+
+      const consoleLogSpy = jest
+        .spyOn(console, 'log')
+        .mockImplementation(() => undefined);
+
+      const result = await service.findAllForSupportChat();
+
+      expect(result).toEqual(products);
+
+      expect(productsRepository.createQueryBuilder).toHaveBeenCalledWith(
+        'product',
+      );
+
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'product.inventory',
+        'inventory',
+      );
+
+      expect(queryBuilder.where).toHaveBeenCalledWith(
+        'product.status = :status',
+        {
+          status: ProductStatus.ACTIVE,
+        },
+      );
+
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+        'product.recommended',
+        'DESC',
+      );
+
+      expect(queryBuilder.addOrderBy).toHaveBeenCalledWith(
+        'product.createdAt',
+        'DESC',
+      );
+
+      expect(queryBuilder.getMany).toHaveBeenCalledTimes(1);
+
+      consoleLogSpy.mockRestore();
+    });
+
+    it('should return an empty array when no active products exist', async () => {
+      queryBuilder.getMany.mockResolvedValue([]);
+
+      const consoleLogSpy = jest
+        .spyOn(console, 'log')
+        .mockImplementation(() => undefined);
+
+      const result = await service.findAllForSupportChat();
+
+      expect(result).toEqual([]);
+
+      consoleLogSpy.mockRestore();
+    });
+  });
+
+  /**
+   * ------------------------------------------------------------------------
+   * Find Products By IDs For Support Chat Tests
+   * ------------------------------------------------------------------------
+   */
+  describe('findProductsByIdsForSupportChat', () => {
+    it('should return an empty array when no product IDs are provided', async () => {
+      const result = await service.findProductsByIdsForSupportChat([]);
+
+      expect(result).toEqual([]);
+      expect(productsRepository.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('should remove duplicate product IDs before querying', async () => {
+      queryBuilder.getMany.mockResolvedValue([]);
+
+      await service.findProductsByIdsForSupportChat([
+        'product-1',
+        'product-2',
+        'product-1',
+      ]);
+
+      expect(queryBuilder.where).toHaveBeenCalledWith(
+        'product.id IN (:...productIds)',
+        {
+          productIds: ['product-1', 'product-2'],
+        },
+      );
+    });
+
+    it('should retrieve only active products', async () => {
+      queryBuilder.getMany.mockResolvedValue([]);
+
+      await service.findProductsByIdsForSupportChat(['product-1', 'product-2']);
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'product.status = :status',
+        {
+          status: ProductStatus.ACTIVE,
+        },
+      );
+    });
+
+    it('should include inventory information in the query', async () => {
+      queryBuilder.getMany.mockResolvedValue([]);
+
+      await service.findProductsByIdsForSupportChat(['product-1']);
+
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'product.inventory',
+        'inventory',
+      );
+
+      expect(queryBuilder.select).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          'inventory.id',
+          'inventory.stock',
+          'inventory.reservedStock',
+        ]),
+      );
+    });
+
+    it('should preserve the requested product order', async () => {
+      const firstProduct = {
+        id: 'product-1',
+        title: 'Arabica Coffee',
+      };
+
+      const secondProduct = {
+        id: 'product-2',
+        title: 'Robusta Coffee',
+      };
+
+      // Database results may arrive in a different order.
+      queryBuilder.getMany.mockResolvedValue([secondProduct, firstProduct]);
+
+      const result = await service.findProductsByIdsForSupportChat([
+        'product-1',
+        'product-2',
+      ]);
+
+      expect(result).toEqual([firstProduct, secondProduct]);
+    });
+
+    it('should exclude products that were not found', async () => {
+      const existingProduct = {
+        id: 'product-1',
+        title: 'Arabica Coffee',
+      };
+
+      queryBuilder.getMany.mockResolvedValue([existingProduct]);
+
+      const result = await service.findProductsByIdsForSupportChat([
+        'product-1',
+        'product-2',
+      ]);
+
+      expect(result).toEqual([existingProduct]);
+    });
+
+    it('should preserve order while removing duplicate requested IDs', async () => {
+      const firstProduct = {
+        id: 'product-1',
+        title: 'Arabica Coffee',
+      };
+
+      const secondProduct = {
+        id: 'product-2',
+        title: 'Robusta Coffee',
+      };
+
+      queryBuilder.getMany.mockResolvedValue([secondProduct, firstProduct]);
+
+      const result = await service.findProductsByIdsForSupportChat([
+        'product-2',
+        'product-1',
+        'product-2',
+      ]);
+
+      expect(result).toEqual([secondProduct, firstProduct]);
+    });
+
+    it('should return an empty array when no matching products exist', async () => {
+      queryBuilder.getMany.mockResolvedValue([]);
+
+      const result = await service.findProductsByIdsForSupportChat([
+        'missing-product',
+      ]);
+
+      expect(result).toEqual([]);
+    });
+
+    it('should propagate database query errors', async () => {
+      queryBuilder.getMany.mockRejectedValue(
+        new Error('Database connection failed'),
+      );
+
+      await expect(
+        service.findProductsByIdsForSupportChat(['product-1']),
+      ).rejects.toThrow('Database connection failed');
+    });
   });
 
   /**
