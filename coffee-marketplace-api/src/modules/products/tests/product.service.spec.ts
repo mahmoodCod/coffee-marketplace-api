@@ -11,6 +11,7 @@ import { SYSTEM_ROLES } from '../../../common/constants/system-roles.constant';
 import type { JwtPayload } from '../../auth/interfaces/jwt-payload.interface';
 import { ProductStatus } from '../enums';
 import { Product } from '../entities/product.entity';
+import { DataSource, EntityManager } from 'typeorm';
 
 describe('ProductService', () => {
   let service: ProductService;
@@ -74,16 +75,59 @@ describe('ProductService', () => {
     createForProduct: jest.fn(),
   };
 
+  /**
+   * ------------------------------------------------------------------------
+   * Mock Transaction-Scoped Product Repository
+   * ------------------------------------------------------------------------
+   *
+   * Simulates the repository provided by TypeORM inside a transaction.
+   * ------------------------------------------------------------------------
+   */
+  const transactionProductRepository = {
+    create: jest.fn(),
+    save: jest.fn(),
+  };
+
+  /**
+   * ------------------------------------------------------------------------
+   * Mock Entity Manager
+   * ------------------------------------------------------------------------
+   *
+   * Provides repositories bound to the current transaction.
+   * ------------------------------------------------------------------------
+   */
+  const transactionManager = {
+    getRepository: jest.fn().mockReturnValue(transactionProductRepository),
+  };
+
+  /**
+   * ------------------------------------------------------------------------
+   * Mock Data Source
+   * ------------------------------------------------------------------------
+   *
+   * Executes transaction callbacks using the mocked EntityManager.
+   * ------------------------------------------------------------------------
+   */
+  const dataSource = {
+    transaction: jest.fn(
+      async (callback: (manager: EntityManager) => Promise<unknown>) =>
+        callback(transactionManager as unknown as EntityManager),
+    ),
+  };
+
   beforeEach(() => {
+    jest.clearAllMocks();
+
     service = new ProductService(
       productsRepository as any,
-
       usersService as any,
-
       inventoryService as any,
+      dataSource as unknown as DataSource,
     );
 
-    jest.clearAllMocks();
+    transactionManager.getRepository.mockReturnValue(
+      transactionProductRepository,
+    );
   });
 
   /**
@@ -531,38 +575,24 @@ describe('ProductService', () => {
    * ------------------------------------------------------------------------
    */
   describe('create', () => {
-    /**
-     * ------------------------------------------------------------------------
-     * Should create product successfully
-     * ------------------------------------------------------------------------
-     *
-     * Business Rule:
-     *
-     * Only sellers can create products.
-     * ------------------------------------------------------------------------
-     */
-    it('should create product successfully', async () => {
+    it('should create product and initial inventory successfully within a transaction', async () => {
+      // Arrange
       const dto = {
         title: 'Arabica Coffee',
-
         slug: 'arabica-coffee',
-
         price: 200000,
       };
 
       const seller = {
         id: 'seller-id',
-
         phone: '989121234567',
       };
 
       productsRepository.exists.mockResolvedValue(false);
-
       usersService.findById.mockResolvedValue(seller);
 
-      productsRepository.create.mockReturnValue(product);
-
-      productsRepository.save.mockResolvedValue(product);
+      transactionProductRepository.create.mockReturnValue(product);
+      transactionProductRepository.save.mockResolvedValue(product);
 
       inventoryService.createForProduct.mockResolvedValue({
         id: 'inventory-id',
@@ -570,21 +600,37 @@ describe('ProductService', () => {
         reservedStock: 0,
       });
 
+      // Act
       const result = await service.create(sellerPayload, dto as any);
 
+      // Assert
       expect(productsRepository.exists).toHaveBeenCalledWith({
         where: {
           slug: dto.slug,
         },
       });
 
-      expect(productsRepository.create).toHaveBeenCalled();
+      expect(usersService.findById).toHaveBeenCalledWith(sellerPayload.sub);
+
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+
+      expect(transactionManager.getRepository).toHaveBeenCalledWith(Product);
+
+      expect(transactionProductRepository.create).toHaveBeenCalledWith({
+        ...dto,
+        seller,
+        status: ProductStatus.DRAFT,
+      });
+
+      expect(transactionProductRepository.save).toHaveBeenCalledWith(product);
 
       expect(inventoryService.createForProduct).toHaveBeenCalledWith(
         product.id,
+        0,
+        transactionManager,
       );
 
-      expect(result).toEqual(product);
+      expect(result).toBe(product);
     });
 
     /**
@@ -629,6 +675,74 @@ describe('ProductService', () => {
       await expect(service.create(sellerPayload, dto as any)).rejects.toThrow();
 
       expect(productsRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('should propagate inventory creation errors and reject the transaction', async () => {
+      // Arrange
+      const dto = {
+        title: 'Arabica Coffee',
+        slug: 'arabica-coffee',
+        price: 200000,
+      };
+
+      const seller = {
+        id: 'seller-id',
+        phone: '989121234567',
+      };
+
+      const inventoryError = new Error('Inventory creation failed');
+
+      productsRepository.exists.mockResolvedValue(false);
+      usersService.findById.mockResolvedValue(seller);
+
+      transactionProductRepository.create.mockReturnValue(product);
+      transactionProductRepository.save.mockResolvedValue(product);
+
+      inventoryService.createForProduct.mockRejectedValue(inventoryError);
+
+      // Act & Assert
+      await expect(service.create(sellerPayload, dto as any)).rejects.toThrow(
+        inventoryError,
+      );
+
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+
+      expect(transactionProductRepository.save).toHaveBeenCalledWith(product);
+
+      expect(inventoryService.createForProduct).toHaveBeenCalledWith(
+        product.id,
+        0,
+        transactionManager,
+      );
+    });
+
+    it('should not create inventory when product persistence fails', async () => {
+      // Arrange
+      const dto = {
+        title: 'Arabica Coffee',
+        slug: 'arabica-coffee',
+        price: 200000,
+      };
+
+      const seller = {
+        id: 'seller-id',
+        phone: '989121234567',
+      };
+
+      const databaseError = new Error('Product persistence failed');
+
+      productsRepository.exists.mockResolvedValue(false);
+      usersService.findById.mockResolvedValue(seller);
+
+      transactionProductRepository.create.mockReturnValue(product);
+      transactionProductRepository.save.mockRejectedValue(databaseError);
+
+      // Act & Assert
+      await expect(service.create(sellerPayload, dto as any)).rejects.toThrow(
+        databaseError,
+      );
+
+      expect(inventoryService.createForProduct).not.toHaveBeenCalled();
     });
   });
 
