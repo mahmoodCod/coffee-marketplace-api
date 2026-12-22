@@ -1005,5 +1005,19 @@ describe('ToolExecutorService', () => {
 
       expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
+
+    it('should accept outputs containing undefined object properties', async () => {
+      // JSON.stringify omits object properties whose values are undefined.
+      const output = {
+        success: true,
+        optionalData: undefined,
+      };
+
+      validTool.execute.mockResolvedValue(output);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).resolves.toEqual(output);
+    });
   });
 });
