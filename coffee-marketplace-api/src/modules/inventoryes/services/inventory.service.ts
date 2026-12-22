@@ -349,8 +349,10 @@ export class InventoryService {
   async decreaseStock(productId: string, quantity: number): Promise<Inventory> {
     const inventory = await this.findByProductId(productId);
 
-    if (quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than zero.');
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new BadRequestException(
+        'Quantity must be a positive safe integer.',
+      );
     }
 
     if (inventory.stock < quantity) {
@@ -378,11 +380,10 @@ export class InventoryService {
      */
     const inventory = await this.findByProductId(productId);
 
-    /**
-     * Prevent invalid stock updates.
-     */
-    if (quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than zero.');
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new BadRequestException(
+        'Quantity must be a positive safe integer.',
+      );
     }
 
     /**

@@ -758,6 +758,33 @@ describe('InventoryService', () => {
          */
         expect(inventoriesRepository.save).not.toHaveBeenCalled();
       });
+
+      it.each([
+        0,
+        -1,
+        1.5,
+        NaN,
+        Infinity,
+        -Infinity,
+        Number.MAX_SAFE_INTEGER + 1,
+      ])('should reject invalid quantity: %s', async (quantity) => {
+        const inventory = {
+          id: 'inventory-id',
+          stock: 100,
+          reservedStock: 10,
+          product: { id: 'product-id' },
+        };
+
+        jest
+          .spyOn(service, 'findByProductId')
+          .mockResolvedValue(inventory as Inventory);
+
+        await expect(
+          service.decreaseStock('product-id', quantity),
+        ).rejects.toThrow(BadRequestException);
+
+        expect(inventoriesRepository.save).not.toHaveBeenCalled();
+      });
     });
 
     /**
@@ -874,6 +901,33 @@ describe('InventoryService', () => {
          * Inventory must not be saved
          * when the quantity is invalid.
          */
+        expect(inventoriesRepository.save).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        0,
+        -1,
+        1.5,
+        NaN,
+        Infinity,
+        -Infinity,
+        Number.MAX_SAFE_INTEGER + 1,
+      ])('should reject invalid quantity: %s', async (quantity) => {
+        const inventory = {
+          id: 'inventory-id',
+          stock: 50,
+          reservedStock: 5,
+          product: { id: 'product-id' },
+        };
+
+        jest
+          .spyOn(service, 'findByProductId')
+          .mockResolvedValue(inventory as Inventory);
+
+        await expect(
+          service.increaseStock('product-id', quantity),
+        ).rejects.toThrow(BadRequestException);
+
         expect(inventoriesRepository.save).not.toHaveBeenCalled();
       });
 
