@@ -235,8 +235,8 @@ describe('ToolExecutorService', () => {
       expect(validTool.execute).toHaveBeenCalledTimes(2);
     });
 
-    it('should reject tools with invalid JSON schemas', async () => {
-      // Provide an invalid JSON Schema that Ajv cannot compile.
+    it('should reject invalid schemas without executing the tool', async () => {
+      // Define a tool with an invalid JSON Schema type.
       const invalidTool = {
         ...validTool,
         name: 'invalid_tool',
@@ -251,7 +251,7 @@ describe('ToolExecutorService', () => {
         service.execute('invalid_tool', '{}'),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      // Invalid schemas must never reach the tool implementation.
+      // Schema compilation must fail before tool execution begins.
       expect(invalidTool.execute).not.toHaveBeenCalled();
     });
 
