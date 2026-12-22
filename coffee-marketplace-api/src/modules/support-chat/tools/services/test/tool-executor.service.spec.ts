@@ -689,6 +689,17 @@ describe('ToolExecutorService', () => {
     expect(validTool.execute).toHaveBeenCalledTimes(1);
   });
 
+  it('should not expose BadRequestException thrown by a tool', async () => {
+    // Simulate a tool throwing an internal BadRequestException.
+    validTool.execute.mockRejectedValue(
+      new BadRequestException('Internal validation details'),
+    );
+
+    await expect(
+      service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+    ).rejects.toThrow('The requested support tool could not be executed.');
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
