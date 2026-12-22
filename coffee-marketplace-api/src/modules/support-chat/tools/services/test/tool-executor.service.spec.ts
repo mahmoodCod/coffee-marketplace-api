@@ -254,6 +254,22 @@ describe('ToolExecutorService', () => {
     );
   });
 
+  it('should reject oversized arguments before compiling the schema', async () => {
+    // Track schema compilation to ensure oversized payloads are rejected early.
+    const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+    const oversizedArguments = JSON.stringify({
+      query: 'a'.repeat(8 * 1024),
+    });
+
+    await expect(
+      service.execute(validTool.name, oversizedArguments),
+    ).rejects.toThrow('The tool arguments exceeded the allowed size.');
+
+    expect(compileSpy).not.toHaveBeenCalled();
+    expect(validTool.execute).not.toHaveBeenCalled();
+  });
+
   describe('validator caching', () => {
     it('should compile a tool schema only once across multiple executions', async () => {
       // Spy on Ajv compilation to verify that compiled validators are reused.
