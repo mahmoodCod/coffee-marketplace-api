@@ -405,6 +405,26 @@ describe('ToolExecutorService', () => {
 
       expect(secondTool.execute).toHaveBeenCalledTimes(1);
     });
+
+    it('should not execute a tool when its schema compilation fails', async () => {
+      // Simulate a tool with an invalid JSON Schema.
+      const invalidTool = {
+        ...validTool,
+        name: 'invalid_schema_tool',
+        parameters: {
+          type: 'invalid-schema-type',
+        } as any,
+        execute: jest.fn().mockResolvedValue({ success: true }),
+      };
+
+      mockToolRegistry.get.mockReturnValue(invalidTool);
+
+      await expect(
+        service.execute(invalidTool.name, JSON.stringify({ query: 'arabica' })),
+      ).rejects.toThrow('The registered tool has an invalid JSON Schema.');
+
+      expect(invalidTool.execute).not.toHaveBeenCalled();
+    });
   });
 
   describe('tool execution', () => {
