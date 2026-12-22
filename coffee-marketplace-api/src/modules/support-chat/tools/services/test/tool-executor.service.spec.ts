@@ -193,6 +193,23 @@ describe('ToolExecutorService', () => {
       // Null arguments must never reach the tool implementation.
       expect(validTool.execute).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['string', '"arabica"'],
+      ['number', '123'],
+      ['boolean', 'true'],
+    ])(
+      'should reject %s arguments before tool execution',
+      async (_type, rawArguments) => {
+        // Primitive JSON values must not be accepted as tool argument objects.
+        await expect(
+          service.execute('search_products', rawArguments),
+        ).rejects.toBeInstanceOf(BadRequestException);
+
+        // Invalid primitive arguments must never reach the tool implementation.
+        expect(validTool.execute).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('validator caching', () => {
