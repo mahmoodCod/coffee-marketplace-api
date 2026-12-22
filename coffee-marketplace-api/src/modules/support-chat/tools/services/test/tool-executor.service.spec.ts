@@ -441,6 +441,24 @@ describe('ToolExecutorService', () => {
 
       expect(invalidTool.execute).not.toHaveBeenCalled();
     });
+
+    it('should reuse cached validators after argument validation failures', async () => {
+      // Track schema compilation to verify the cached validator is reused.
+      const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 123 })),
+      ).rejects.toThrow('The tool arguments are invalid.');
+
+      expect(compileSpy).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).resolves.toBeDefined();
+
+      expect(compileSpy).toHaveBeenCalledTimes(1);
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('tool execution', () => {
