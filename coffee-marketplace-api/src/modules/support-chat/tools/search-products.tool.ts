@@ -58,9 +58,11 @@ export class SearchProductsTool implements SupportTool<SearchProductsArguments> 
           title: product.title,
           description: product.description,
           price: Number(product.price),
-          originalPrice: product.originalPrice
-            ? Number(product.originalPrice)
-            : null,
+          // Preserve zero values and convert only nullish values to null.
+          originalPrice:
+            product.originalPrice != null
+              ? Number(product.originalPrice)
+              : null,
           type: product.productType,
           weight: product.weight,
           caffeineLevel: product.caffeineLevel,
