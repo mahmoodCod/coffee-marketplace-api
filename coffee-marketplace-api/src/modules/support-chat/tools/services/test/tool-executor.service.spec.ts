@@ -718,6 +718,77 @@ describe('ToolExecutorService', () => {
     ).rejects.toThrow('The requested support tool could not be executed.');
   });
 
+  describe('additional validator caching cases', () => {
+    it('should reuse cached validators after argument validation failures', async () => {
+      // Compile the schema once, even when the first validation fails.
+      const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 123 })),
+      ).rejects.toThrow('The tool arguments are invalid.');
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).resolves.toBeDefined();
+
+      expect(compileSpy).toHaveBeenCalledTimes(1);
+      expect(validTool.execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not compile schemas for malformed JSON arguments', async () => {
+      // Reject malformed JSON before schema compilation.
+      const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+      await expect(
+        service.execute(validTool.name, '{"query":'),
+      ).rejects.toThrow('The tool arguments must be valid JSON.');
+
+      expect(compileSpy).not.toHaveBeenCalled();
+    });
+
+    describe('additional tool execution cases', () => {
+      it('should handle synchronous errors thrown by a tool', async () => {
+        // Simulate an execution method throwing before returning a Promise.
+        validTool.execute.mockImplementation(() => {
+          throw new Error('Unexpected synchronous failure');
+        });
+
+        await expect(
+          service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+        ).rejects.toThrow('The requested support tool could not be executed.');
+      });
+
+      it('should not expose BadRequestException thrown by a tool', async () => {
+        // Internal tool errors must not leak through the executor.
+        validTool.execute.mockRejectedValue(
+          new BadRequestException('Internal validation details'),
+        );
+
+        await expect(
+          service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+        ).rejects.toThrow('The requested support tool could not be executed.');
+      });
+
+      it('should handle tools without an execute function', async () => {
+        // Simulate an incorrectly configured tool definition.
+        const invalidTool = {
+          ...validTool,
+          name: 'missing_execute_tool',
+          execute: undefined,
+        };
+
+        mockToolRegistry.get.mockReturnValue(invalidTool as any);
+
+        await expect(
+          service.execute(
+            invalidTool.name,
+            JSON.stringify({ query: 'arabica' }),
+          ),
+        ).rejects.toThrow('The requested support tool could not be executed.');
+      });
+    });
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
@@ -1036,6 +1107,45 @@ describe('ToolExecutorService', () => {
       await expect(
         service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
       ).resolves.toEqual(output);
+    });
+
+    describe('additional JSON output cases', () => {
+      it.each([
+        ['empty object', {}],
+        ['empty array', []],
+        ['zero', 0],
+        ['negative number', -100],
+        ['empty string', ''],
+        ['false', false],
+      ])('should accept %s output', async (_description, output) => {
+        // Verify valid JSON values are preserved without modification.
+        validTool.execute.mockResolvedValue(output);
+
+        await expect(
+          service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+        ).resolves.toEqual(output);
+      });
+
+      it('should reject outputs containing BigInt values', async () => {
+        // BigInt cannot be serialized by JSON.stringify.
+        validTool.execute.mockResolvedValue({ value: BigInt(1) });
+
+        await expect(
+          service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+        ).rejects.toThrow('The tool returned an invalid output.');
+      });
+
+      it('should reject outputs containing circular references', async () => {
+        // Circular references cannot be serialized as JSON.
+        const output: Record<string, unknown> = {};
+        output.self = output;
+
+        validTool.execute.mockResolvedValue(output);
+
+        await expect(
+          service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+        ).rejects.toThrow('The tool returned an invalid output.');
+      });
     });
   });
 });
