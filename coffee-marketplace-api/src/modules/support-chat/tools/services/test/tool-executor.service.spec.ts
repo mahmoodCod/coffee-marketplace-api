@@ -280,6 +280,31 @@ describe('ToolExecutorService', () => {
       ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
 
+    it('should not expose internal tool errors to the caller', async () => {
+      // Simulate an internal error containing sensitive implementation details.
+      validTool.execute.mockRejectedValue(
+        new Error('Database connection failed: sensitive credentials'),
+      );
+
+      try {
+        await service.execute(
+          'search_products',
+          JSON.stringify({ query: 'arabica' }),
+        );
+
+        fail('Expected tool execution to throw an internal server error.');
+      } catch (error) {
+        expect(error).toBeInstanceOf(InternalServerErrorException);
+
+        // Ensure internal implementation details are not exposed.
+        expect((error as InternalServerErrorException).message).toBe(
+          'The requested support tool could not be executed.',
+        );
+
+        expect((error as Error).message).not.toContain('sensitive credentials');
+      }
+    });
+
     it('should reject multibyte UTF-8 outputs larger than 32 KB', async () => {
       // Create an output containing multibyte Persian characters.
       const expectedResult = {
