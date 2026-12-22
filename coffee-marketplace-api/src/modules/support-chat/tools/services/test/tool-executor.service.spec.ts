@@ -948,5 +948,20 @@ describe('ToolExecutorService', () => {
         ).resolves.toBe(output);
       },
     );
+
+    it('should handle errors thrown by toJSON during output serialization', async () => {
+      // Simulate an output whose custom JSON serializer throws an error.
+      const output = {
+        toJSON: () => {
+          throw new Error('Serialization failed');
+        },
+      };
+
+      validTool.execute.mockResolvedValue(output);
+
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
+      ).rejects.toThrow('The tool returned an invalid output.');
+    });
   });
 });
