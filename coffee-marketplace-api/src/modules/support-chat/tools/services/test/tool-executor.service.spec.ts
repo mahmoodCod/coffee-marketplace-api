@@ -443,19 +443,30 @@ describe('ToolExecutorService', () => {
     });
 
     it('should reuse cached validators after argument validation failures', async () => {
-      // Track schema compilation to verify the cached validator is reused.
+      // Track schema compilation to verify that the cached validator is reused.
       const compileSpy = jest.spyOn((service as any).ajv, 'compile');
+
+      // Ensure successful validation reaches a tool with a valid JSON result.
+      validTool.execute.mockResolvedValue({
+        success: true,
+        count: 1,
+      });
 
       await expect(
         service.execute(validTool.name, JSON.stringify({ query: 123 })),
       ).rejects.toThrow('The tool arguments are invalid.');
 
+      // The validator should be compiled even when validation fails.
       expect(compileSpy).toHaveBeenCalledTimes(1);
 
       await expect(
         service.execute(validTool.name, JSON.stringify({ query: 'arabica' })),
-      ).resolves.toBeDefined();
+      ).resolves.toEqual({
+        success: true,
+        count: 1,
+      });
 
+      // The previously compiled validator must be reused.
       expect(compileSpy).toHaveBeenCalledTimes(1);
       expect(validTool.execute).toHaveBeenCalledTimes(1);
     });
