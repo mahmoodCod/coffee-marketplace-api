@@ -303,6 +303,22 @@ describe('ToolExecutorService', () => {
     },
   );
 
+  it('should not create an execution timeout when argument validation fails', async () => {
+    // Track timeout creation to verify validation happens before execution.
+    const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+
+    try {
+      await expect(
+        service.execute(validTool.name, JSON.stringify({ query: 123 })),
+      ).rejects.toThrow('The tool arguments are invalid.');
+
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(validTool.execute).not.toHaveBeenCalled();
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+  });
+
   describe('validator caching', () => {
     it('should compile a tool schema only once across multiple executions', async () => {
       // Spy on Ajv compilation to verify that compiled validators are reused.
