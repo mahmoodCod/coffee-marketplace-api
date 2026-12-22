@@ -405,6 +405,22 @@ describe('ToolExecutorService', () => {
     expect(validTool.execute).toHaveBeenCalledTimes(1);
   });
 
+  it('should preserve timeout exceptions thrown by a tool', async () => {
+    // Simulate a tool that independently reports a timeout condition.
+    const toolError = new RequestTimeoutException(
+      'The external service did not respond in time.',
+    );
+
+    validTool.execute.mockRejectedValue(toolError);
+
+    await expect(
+      service.execute('search_products', JSON.stringify({ query: 'arabica' })),
+    ).rejects.toBe(toolError);
+
+    // Verify the original timeout exception is preserved.
+    expect(validTool.execute).toHaveBeenCalledTimes(1);
+  });
+
   describe('output validation', () => {
     it('should reject outputs larger than 32 KB', async () => {
       // Simulate a tool returning a payload larger than the output limit.
