@@ -1,12 +1,6 @@
 # Coffee Marketplace API
 
-[![CI](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-ci.yml/badge.svg)](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-ci.yml)
-[![CD](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-cd.yml/badge.svg)](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-cd.yml)
-[![codecov](https://codecov.io/gh/mahmoodCod/coffee-marketplace-api/branch/main/graph/badge.svg)](https://codecov.io/gh/mahmoodCod/coffee-marketplace-api)
 [CI](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-ci.yml) ([image](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-ci.yml/badge.svg)) [CD](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-cd.yml) ([image](https://github.com/mahmoodCod/coffee-marketplace-api/actions/workflows/nestjs-cd.yml/badge.svg)) [codecov](https://codecov.io/gh/mahmoodCod/coffee-marketplace-api) ([image](https://camo.githubusercontent.com/c033ca95c6564175da8a85e6c9d8d02ab6e9d7303b08382592cc4a4ca637c848/68747470733a2f2f636f6465636f762e696f2f67682f6d61686d6f6f64436f642f636f666665652d6d61726b6574706c6163652d6170692f6272616e63682f6d61696e2f67726170682f62616467652e737667)) [Tests](https://github.com/mahmoodCod/coffee-marketplace-api) ([image](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FmahmoodCod%2Fcoffee-marketplace-api%2Fmain%2Fbadges%2Ftests.json&style=flat-square)) [Live Demo](https://coffee-marketplace-api.onrender.com/api/docs)
-[![Live Demo](https://img.shields.io/badge/demo-live-success?style=flat-square)](https://coffee-marketplace-api.onrender.com/api/docs)
-[![Node](https://img.shields.io/badge/node-22.x-339933?style=flat-square&logo=node.js)](https://nodejs.org)
-[![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?style=flat-square&logo=nestjs)](https://nestjs.com)
 
 A modular NestJS backend for an online coffee marketplace.  
 Customers browse and buy coffee products, sellers manage catalog and inventory, and administrators oversee the platform.
