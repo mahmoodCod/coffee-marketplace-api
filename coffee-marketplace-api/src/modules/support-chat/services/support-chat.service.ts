@@ -965,8 +965,8 @@ export class SupportChatService {
        */
       const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
         {
-            role: 'system',
-            content: [
+          role: 'system',
+          content: [
             // Role and language
             'You are a professional customer support assistant for a coffee marketplace.',
             'Respond in natural, fluent, grammatically correct Persian when the customer writes in Persian.',
@@ -980,7 +980,7 @@ export class SupportChatService {
             'List every provided product when answering catalog questions.',
             'A product with zero available stock still exists in the catalog.',
             'Available stock equals stock minus reserved stock.',
-              'Never describe a product as available when its available stock is zero.',
+            'Never describe a product as available when its available stock is zero.',
             'If inventory information is missing, say that availability is unknown.',
             'Do not reveal reserved stock or internal inventory calculations unless explicitly requested.',
             'If product details are missing, clearly state that the information is unavailable.',
@@ -1016,7 +1016,7 @@ export class SupportChatService {
             'Never mention internal technical terms such as database, catalog implementation, or inventory records.',
             'When information is unavailable, mention it once without unnecessary repetition.',
             'When no product search was performed, never claim that the product catalog is empty or that no matching products exist.',
-            ].join(' '),
+          ].join(' '),
         },
         ...previousMessages
           .filter((item) => item.role === 'user' || item.role === 'assistant')
@@ -1152,7 +1152,7 @@ export class SupportChatService {
       }
 
       // Request one final text-only response if the tool loop did not produce one.
-      if (!rawReply) {
+      if (rawReply === null) {
         this.logger.warn(
           'Requesting a final text-only response after tool calling was exhausted.',
         );
