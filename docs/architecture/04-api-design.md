@@ -259,6 +259,30 @@ Notes:
 
 --------------------------------
 
+## Support Chat
+
+POST   /support-chat
+
+Notes:
+
+- Authentication is optional.
+- Guests and customers can send messages.
+- An invalid or expired access token returns 401.
+- Request body: { "message": "چه محصولاتی دارید؟", "conversationId": "optional-uuid" }
+- message is required, trimmed, and limited to 2000 characters.
+- conversationId continues an existing conversation.
+- Omitting conversationId starts a new conversation.
+- Response data: { "reply": "...", "conversationId": "uuid" }
+- Guests receive an HTTP-only cookie named support_chat_guest.
+- The raw guest token is never returned in the JSON body.
+- A conversation can be continued only by its owner.
+- Accessing another owner's conversation returns 403.
+- Product answers use active catalog data, including out-of-stock products.
+- An empty active catalog returns a fixed reply and does not call the AI model.
+- AI failures return 503.
+
+--------------------------------
+
 ## Notifications
 
 GET    /notifications

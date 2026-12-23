@@ -127,3 +127,20 @@ products.id -> article_products.product_id
 ## Articles & Users
 
 users.id -> articles.author_id
+
+------------------------------------
+
+## Support Chat
+
+support_chat_guest_identities.id -> support_chat_conversations.owner_id
+
+when owner_type = guest
+
+users.id -> support_chat_conversations.owner_id
+
+when owner_type = user
+
+Notes:
+
+- owner_id is polymorphic, so it is not a single database foreign key.
+- Conversation turns and product references live in Redis.

@@ -14,6 +14,8 @@ coupons.code
 
 articles.slug
 
+support_chat_guest_identities.token_hash
+
 payments.order_id
 
 ----------------------------------------
@@ -101,6 +103,12 @@ discounts (is_active, end_date)
 coupons (is_active, expires_at)
 
 articles (is_published, published_at)
+
+support_chat_conversations (owner_type, owner_id)
+
+support_chat_conversations (status, expires_at)
+
+support_chat_guest_identities.expires_at
 
 ----------------------------------------
 

@@ -292,3 +292,41 @@ Field notes:
 - Composite unique key: (article_id, product_id).
 
 ----------------------------
+
+## support_chat_conversations
+
+- id
+- owner_type
+- owner_id
+- status
+- created_at
+- updated_at
+- expires_at
+
+Field notes:
+
+- id: application-generated conversation UUID.
+- owner_type: guest or user.
+- owner_id: guest identity id when owner_type is guest; user id when owner_type is user.
+- owner_id is not a single foreign key because the owner table depends on owner_type.
+- status: active or closed.
+- expires_at: conversation expiration timestamp.
+- Message text is not stored in this table.
+
+----------------------------
+
+## support_chat_guest_identities
+
+- id
+- token_hash
+- created_at
+- expires_at
+
+Field notes:
+
+- id: internal guest identity UUID.
+- token_hash: SHA-256 hash of the guest cookie token; unique.
+- The raw guest token is never stored.
+- expires_at: guest identity expiration timestamp (30 days).
+
+----------------------------

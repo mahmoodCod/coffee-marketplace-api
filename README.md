@@ -78,6 +78,7 @@ Built as a **modular monolith** with clear domain boundaries, TypeORM + PostgreS
 - **Notifications** — list notifications, mark as read
 - **Discounts** — seller discount CRUD + attach to products; admin discount listing
 - **Articles** — public published articles; admin full CMS (CRUD, publish/unpublish, link products)
+- **Support chat** — optional-auth AI chat for guests and customers; conversation ownership in PostgreSQL, history in Redis
 
 ### Analytics
 - **Dashboards** — admin statistics & sales aggregates; seller dashboard overview
@@ -336,6 +337,7 @@ Full request/response contracts live in Swagger. Below is a concise map of the m
 | `GET` | `/products/:productId/reviews` | Product reviews |
 | `GET` | `/articles` | Published articles |
 | `GET` | `/articles/:slug` | Article by slug |
+| `POST` | `/support-chat` | Send a support message (guest cookie or optional JWT); returns `reply` and `conversationId` |
 
 ### Cart (JWT)
 | Method | Endpoint | Description |

@@ -18,6 +18,8 @@
 - Discount
 - Coupon
 - Article
+- SupportConversation
+- GuestIdentity
 
 -------------------------------
 
@@ -50,3 +52,9 @@ Order ── Payment
 User ── Article (author)
 
 Article ── Product (many-to-many via article_products)
+
+GuestIdentity ── SupportConversation
+
+User ── SupportConversation
+
+SupportConversation ── Product (referenced during chat, stored in Redis)

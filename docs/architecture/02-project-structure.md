@@ -46,6 +46,7 @@ src/
 │   ├── discounts/
 │   ├── coupons/
 │   ├── articles/
+│   ├── support-chat/
 │   ├── dashboard/
 │   └── reports/
 

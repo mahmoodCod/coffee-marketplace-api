@@ -58,6 +58,7 @@ The architecture is designed to be scalable, maintainable, and extensible.
 - Discount Module
 - Coupon Module
 - Article Module
+- Support Chat Module
 - Dashboard Module
 - Report Module
 
