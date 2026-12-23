@@ -669,9 +669,7 @@ describe('InventoryService', () => {
         seller: { id: sellerId },
       } as Product);
 
-      inventoriesRepository
-        .findOne!.mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(inventory);
+      inventoriesRepository.findOne!.mockResolvedValue(null);
 
       inventoriesRepository.create!.mockReturnValue(inventory);
       inventoriesRepository.save!.mockResolvedValue(inventory);
