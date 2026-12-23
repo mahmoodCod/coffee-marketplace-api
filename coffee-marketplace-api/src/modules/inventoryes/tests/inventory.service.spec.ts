@@ -268,6 +268,16 @@ describe('InventoryService', () => {
         service.findByProductId('invalid-product-id'),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('should propagate repository lookup errors', async () => {
+      const databaseError = new Error('Inventory lookup failed');
+
+      inventoriesRepository.findOne!.mockRejectedValue(databaseError);
+
+      await expect(service.findByProductId('product-id')).rejects.toThrow(
+        databaseError,
+      );
+    });
   });
 
   /**
@@ -472,6 +482,73 @@ describe('InventoryService', () => {
       ).rejects.toThrow(databaseError);
 
       expect(inventoriesRepository.save).toHaveBeenCalledWith(inventory);
+    });
+
+    it('should create inventory when it does not exist and then update it', async () => {
+      const productId = 'product-id';
+
+      const inventory = {
+        id: 'inventory-id',
+        stock: 0,
+        reservedStock: 0,
+        product: { id: productId },
+        createdAt: new Date('2026-01-01'),
+        updatedAt: new Date('2026-01-02'),
+      } as Inventory;
+
+      // Both inventory lookups return null before initial creation.
+      inventoriesRepository.findOne!.mockResolvedValue(null);
+
+      inventoriesRepository.create!.mockReturnValue(inventory);
+
+      // The first save creates the initial inventory.
+      // The second save persists the requested stock update.
+      inventoriesRepository.save!.mockImplementation(
+        async (entity) => entity as Inventory,
+      );
+
+      const result = await service.updateInventory(productId, {
+        stock: 25,
+      });
+
+      expect(inventoriesRepository.findOne).toHaveBeenCalledTimes(2);
+
+      expect(inventoriesRepository.create).toHaveBeenCalledWith({
+        product: { id: productId },
+        stock: 0,
+        reservedStock: 0,
+      });
+
+      expect(inventoriesRepository.save).toHaveBeenCalledTimes(2);
+
+      expect(result).toEqual({
+        id: 'inventory-id',
+        productId,
+        stock: 25,
+        reservedStock: 0,
+        createdAt: inventory.createdAt,
+        updatedAt: inventory.updatedAt,
+      });
+    });
+
+    it('should not create inventory when update validation fails', async () => {
+      const inventory = {
+        id: 'inventory-id',
+        stock: 10,
+        reservedStock: 5,
+        product: { id: 'product-id' },
+      } as Inventory;
+
+      inventoriesRepository.findOne!.mockResolvedValue(inventory);
+
+      await expect(
+        service.updateInventory('product-id', {
+          reservedStock: 20,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(inventoriesRepository.create).not.toHaveBeenCalled();
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
     });
   });
 
