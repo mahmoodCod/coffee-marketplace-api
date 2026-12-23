@@ -1185,7 +1185,7 @@ export class SupportChatService {
         ?.trim()
         .replace(/[0-9]/g, (digit) => persianDigits[Number(digit)]);
 
-      if (!reply) {
+      if (reply === null) {
         throw new ServiceUnavailableException(
           'The AI service returned an empty response.',
         );
