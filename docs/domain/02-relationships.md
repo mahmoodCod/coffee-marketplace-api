@@ -126,3 +126,15 @@
 ## Notification
 
 - A notification belongs to one user.
+
+--------------------------------------------
+
+## Support Conversation
+
+- A support conversation belongs to one owner.
+- The owner is either a guest identity or an authenticated user.
+- A guest identity can own many support conversations.
+- A user can own many support conversations.
+- Conversation messages are stored in Redis, not in PostgreSQL.
+- A conversation can reference products that were retrieved during the chat.
+- Product references do not change product ownership or inventory.

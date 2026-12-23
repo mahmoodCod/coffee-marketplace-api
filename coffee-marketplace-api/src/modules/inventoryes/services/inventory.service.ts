@@ -7,7 +7,7 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import { Inventory } from '../entities/inventory.entity';
 
@@ -75,16 +75,31 @@ export class InventoryService {
    *
    * Creates an inventory record for a product.
    *
-   * Business Rule:
+   * When an EntityManager is provided, all database operations
+   * use the caller's transaction context.
    *
+   * Business Rules:
    * - Every product must have one inventory.
+   * - Initial stock cannot be negative.
    * ------------------------------------------------------------------------
    */
   async createForProduct(
     productId: string,
     stock = 0,
+    manager?: EntityManager,
   ): Promise<Inventory> {
-    const existing = await this.inventoriesRepository.findOne({
+    if (!Number.isSafeInteger(stock) || stock < 0) {
+      throw new BadRequestException(
+        'Initial stock must be a non-negative safe integer.',
+      );
+    }
+
+    // Reuse the transaction-scoped repository when available.
+    const inventoryRepository = manager
+      ? manager.getRepository(Inventory)
+      : this.inventoriesRepository;
+
+    const existing = await inventoryRepository.findOne({
       where: {
         product: {
           id: productId,
@@ -96,7 +111,7 @@ export class InventoryService {
       return existing;
     }
 
-    const inventory = this.inventoriesRepository.create({
+    const inventory = inventoryRepository.create({
       product: {
         id: productId,
       } as Product,
@@ -104,7 +119,7 @@ export class InventoryService {
       reservedStock: 0,
     });
 
-    return this.inventoriesRepository.save(inventory);
+    return inventoryRepository.save(inventory);
   }
 
   /**
@@ -334,8 +349,10 @@ export class InventoryService {
   async decreaseStock(productId: string, quantity: number): Promise<Inventory> {
     const inventory = await this.findByProductId(productId);
 
-    if (quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than zero.');
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new BadRequestException(
+        'Quantity must be a positive safe integer.',
+      );
     }
 
     if (inventory.stock < quantity) {
@@ -363,11 +380,10 @@ export class InventoryService {
      */
     const inventory = await this.findByProductId(productId);
 
-    /**
-     * Prevent invalid stock updates.
-     */
-    if (quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than zero.');
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new BadRequestException(
+        'Quantity must be a positive safe integer.',
+      );
     }
 
     /**

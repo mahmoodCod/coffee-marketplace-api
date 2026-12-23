@@ -78,6 +78,7 @@ Built as a **modular monolith** with clear domain boundaries, TypeORM + PostgreS
 - **Notifications** — list notifications, mark as read
 - **Discounts** — seller discount CRUD + attach to products; admin discount listing
 - **Articles** — public published articles; admin full CMS (CRUD, publish/unpublish, link products)
+- **Support chat** — optional-auth AI chat for guests and customers; conversation ownership in PostgreSQL, history in Redis
 
 ### Analytics
 - **Dashboards** — admin statistics & sales aggregates; seller dashboard overview
@@ -96,7 +97,7 @@ coffee-marketplace-api/
     │   ├── config/                    # Configuration + Joi validation
     │   ├── database/                  # TypeORM config, migrations, seeds
     │   ├── infrastructure/            # Payment, SMS, mail, storage adapters
-    │   └── modules/                   # Domain modules (auth … reports)
+    │   └── modules/                   # Domain modules (auth … support-chat, reports)
     ├── docker/
     │   ├── entrypoint.sh              # Wait for DB → migrate → seed → start
     │   └── nginx/nginx.conf           # Reverse proxy (prod overlay)
@@ -118,7 +119,7 @@ coffee-marketplace-api/
 - Node.js 20+ (recommended)
 - PostgreSQL 14+
 - npm
-- Redis (for local config; Compose brings its own Redis container)
+- Redis (required at runtime for support-chat history; Compose brings its own Redis container)
 - Docker Desktop / Docker Engine + Compose v2 (for containerized setup)
 
 ### 1. Install dependencies
@@ -148,6 +149,10 @@ DATABASE_PASSWORD=password
 
 REDIS_HOST=localhost
 REDIS_PORT=6379
+
+# Support chat stores conversation turns in this Redis instance.
+# The chatbot calls a local OpenAI-compatible server at http://127.0.0.1:5001/v1.
+# If Redis is down, chat still answers but does not keep history.
 
 JWT_ACCESS_SECRET=your-access-secret
 JWT_REFRESH_SECRET=your-refresh-secret
@@ -337,6 +342,11 @@ Full request/response contracts live in Swagger. Below is a concise map of the m
 | `GET` | `/articles` | Published articles |
 | `GET` | `/articles/:slug` | Article by slug |
 
+### Support chat (guest cookie or optional JWT)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/support-chat` | Send `{ "message", "conversationId"? }`. Returns `reply` and `conversationId`. Guests get the HTTP-only cookie `support_chat_guest`. |
+
 ### Cart (JWT)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -445,6 +455,7 @@ Design and domain documentation lives under `/docs`:
 - **RBAC**: `JwtAuthGuard` + `RolesGuard` with `SYSTEM_ROLES` (`admin` / `seller` / `customer`).
 - **Addresses**: managed inside the Users module (no separate Address Nest module).
 - **Analytics split**: Dashboards = aggregates/KPIs; Reports = filtered operational listings.
+- **Support chat**: conversation ownership in PostgreSQL; turns, state, and product references in Redis (24h). Guests use an HTTP-only cookie; the raw token is not stored.
 - **Containers**: multi-stage Docker image, non-root user, healthchecks, Compose stack with Postgres + Redis (+ Nginx in prod overlay).
 - **API contracts**: Swagger is the source of interactive API documentation.
 

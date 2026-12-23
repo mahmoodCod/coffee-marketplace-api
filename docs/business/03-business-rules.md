@@ -162,6 +162,35 @@ Rules:
 
 -------------------------------
 
+## Support Chat
+
+AI support conversations for guests and customers.
+
+Rules:
+
+- Guests and authenticated customers can send support messages.
+- Authentication is optional.
+- Guests are identified by the HTTP-only cookie support_chat_guest.
+- Only the SHA-256 hash of a guest token is stored.
+- Raw guest tokens are never stored and never returned in the JSON response.
+- A guest identity expires after 30 days.
+- A conversation belongs to one owner: a guest identity or an authenticated user.
+- A requester can continue only a conversation they own.
+- A new conversation is created when conversationId is omitted.
+- Conversation ownership is stored in PostgreSQL.
+- Conversation turns, state, and referenced products are stored in Redis.
+- Redis conversation data expires after 24 hours.
+- Only the newest 20 messages are kept for the model context.
+- Product answers must use database records.
+- Active products are included, including products with zero available stock.
+- Available stock is stock minus reserved stock.
+- Missing inventory must be described as unknown, not as zero stock.
+- The model must not invent products or stock quantities.
+- Product identifiers are not sent to the model.
+- An empty active catalog returns a fixed reply without calling the model.
+
+-------------------------------
+
 ## Seller
 
 - Sellers can view and update only their own profile.

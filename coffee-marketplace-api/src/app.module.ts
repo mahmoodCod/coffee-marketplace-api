@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { configuration, validationSchema } from './config';
 import { DatabaseModule } from './database/database.module';
+import { RedisModule } from './redis';
 import { RolesModule } from './modules/roles/roles.module';
 import { UsersModule } from './modules/users/users.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -21,6 +22,7 @@ import { CouponModule } from './modules/coupons/coupon.module';
 import { ArticlesModule } from './modules/articles/article.module';
 import { DashboardModule } from './modules/dashboards/dashboard.module';
 import { ReportModule } from './modules/reports/report.module';
+import { SupportChatModule } from './modules/support-chat/support-chat.module';
 
 @Module({
   imports: [
@@ -32,6 +34,7 @@ import { ReportModule } from './modules/reports/report.module';
       expandVariables: true,
     }),
     DatabaseModule,
+    RedisModule,
     ConfigModule,
     RolesModule,
     UsersModule,
@@ -50,6 +53,7 @@ import { ReportModule } from './modules/reports/report.module';
     ArticlesModule,
     DashboardModule,
     ReportModule,
+    SupportChatModule,
   ],
   controllers: [AppController],
   providers: [AppService],

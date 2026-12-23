@@ -297,3 +297,35 @@ Dependencies:
 - Payments Module
 
 -------------------------------------
+
+## Support Chat Module
+
+AI customer support for guests and authenticated customers.
+
+Scope:
+
+- Answers questions about coffee products, shopping, and store policies.
+- Uses a local OpenAI-compatible model.
+- Product answers must come from the Product Module, not from invented catalog data.
+- Conversation ownership is stored in PostgreSQL.
+- Conversation turns, state, and product references are stored in Redis.
+- Separate from the Notification Module, which delivers SMS and email.
+
+Responsible for:
+
+- Accepting guest and authenticated customer messages
+- Creating a conversation when conversationId is omitted
+- Continuing an existing conversation when conversationId is provided
+- Issuing an HTTP-only guest identity cookie
+- Loading and saving conversation history
+- Searching active products through the search_products tool
+- Stating product availability from inventory data
+- Returning a fixed reply when the active catalog is empty
+
+Dependencies:
+
+- Product Module (active product search and inventory)
+- Auth Module (optional JWT for authenticated customers)
+- Redis (conversation turns, state, and product references)
+
+-------------------------------------

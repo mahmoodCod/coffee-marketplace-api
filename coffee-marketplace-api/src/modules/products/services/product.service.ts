@@ -8,7 +8,7 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 
 import { Product } from '../entities/product.entity';
 import { UsersService } from '../../../modules/users/services/user.service';
@@ -48,6 +48,7 @@ export class ProductService {
     private readonly productsRepository: Repository<Product>,
     private readonly usersService: UsersService,
     private readonly inventoryService: InventoryService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -133,63 +134,48 @@ export class ProductService {
    * Create Product
    * ------------------------------------------------------------------------
    *
-   * Creates a new product owned by
-   * the authenticated seller.
+   * Creates a product and its initial inventory atomically.
    *
-   * Business Rules
-   * ------------------------------------------------------------------------
-   *
+   * Business Rules:
    * - Only sellers can create products.
    * - Product slug must be unique.
-   * - Product owner is always current seller.
+   * - Product owner is always the current seller.
+   * - Every product must have one inventory record.
+   * - Product and inventory creation must succeed together.
    * ------------------------------------------------------------------------
    */
   async create(
     currentUser: JwtPayload,
     dto: CreateProductDto,
   ): Promise<Product> {
-    /**
-     * Only sellers may create products.
-     */
+    // Only sellers may create products.
     if (currentUser.role !== SYSTEM_ROLES.SELLER) {
       throw new ForbiddenException('Only sellers can create products.');
     }
 
-    /**
-     * Slug must be unique.
-     */
+    // Validate slug before starting the transaction.
     await this.ensureSlugUnique(dto.slug);
 
-    /**
-     * Load seller.
-     */
+    // Load the seller before opening the transaction.
     const seller = await this.usersService.findById(currentUser.sub);
 
-    /**
-     * Create entity.
-     */
-    const product = this.productsRepository.create({
-      ...dto,
+    return this.dataSource.transaction(async (manager) => {
+      // Use the transaction-scoped repository for product persistence.
+      const productRepository = manager.getRepository(Product);
 
-      seller,
+      const product = productRepository.create({
+        ...dto,
+        seller,
+        status: dto.status ?? ProductStatus.DRAFT,
+      });
 
-      status: dto.status ?? ProductStatus.DRAFT,
+      const created = await productRepository.save(product);
+
+      // Create the initial inventory using the same transaction.
+      await this.inventoryService.createForProduct(created.id, 0, manager);
+
+      return created;
     });
-
-    /**
-     * Save product.
-     */
-    const created = await this.productsRepository.save(product);
-
-    /**
-     * Every product must have one inventory record.
-     *
-     * Create the initial inventory with zero stock
-     * immediately after product creation.
-     */
-    await this.inventoryService.createForProduct(created.id);
-
-    return created;
   }
 
   /**
@@ -359,6 +345,294 @@ export class ProductService {
 
   /**
    * ------------------------------------------------------------------------
+   * Normalize Support Chat Search Query
+   * ------------------------------------------------------------------------
+   *
+   * Normalizes customer messages before product search.
+   *
+   * Responsibilities
+   * ------------------------------------------------------------------------
+   * - Normalize Persian and Arabic character variations.
+   * - Remove diacritics and punctuation.
+   * - Normalize whitespace and Persian half-spaces.
+   * - Remove common question and conversational words.
+   *
+   * @param query Customer's original message.
+   * @returns Normalized product search keywords.
+   * ------------------------------------------------------------------------
+   */
+  private normalizeSupportChatSearchQuery(query: string): string {
+    const normalizedQuery = query
+      .trim()
+      .toLowerCase()
+      .replace(/[يى]/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[\u200c\u200f]/g, ' ')
+      .replace(/[؟?!،,؛;.:()[\]{}"«»]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const stopWords = new Set([
+      'سلام',
+      'درود',
+      'ببخشید',
+      'لطفا',
+      'لطفاً',
+      'خواهشا',
+      'خواهشاً',
+      'آیا',
+      'ایا',
+      'من',
+      'ما',
+      'شما',
+      'چه',
+      'چی',
+      'کدام',
+      'کدوم',
+      'در',
+      'از',
+      'به',
+      'برای',
+      'را',
+      'رو',
+      'این',
+      'آن',
+      'اون',
+      'یک',
+      'یه',
+      'فروشگاه',
+      'محصول',
+      'محصولات',
+      'کالا',
+      'کالاها',
+      'دارید',
+      'دارین',
+      'داری',
+      'دارند',
+      'دارن',
+      'نشان',
+      'نشون',
+      'دهید',
+      'بدهید',
+      'بدید',
+    ]);
+
+    return normalizedQuery
+      .split(/\s+/)
+      .filter((word) => word.length > 0 && !stopWords.has(word))
+      .join(' ')
+      .trim();
+  }
+
+  /**
+   * ------------------------------------------------------------------------
+   * Search Products For Support Chat
+   * ------------------------------------------------------------------------
+   *
+   * Searches active products using keyword matching and trigram similarity.
+   *
+   * Responsibilities
+   * ------------------------------------------------------------------------
+   * - Normalize customer search queries.
+   * - Match individual keywords across searchable product fields.
+   * - Detect approximate product title matches using pg_trgm.
+   * - Load inventory information.
+   * - Include out-of-stock products.
+   * - Prioritize relevant products.
+   *
+   * @param query Customer's original message.
+   * @returns Up to five matching products with inventory information.
+   * ------------------------------------------------------------------------
+   */
+  async searchForSupportChat(query: string): Promise<Product[]> {
+    const normalizedQuery = this.normalizeSupportChatSearchQuery(query);
+
+    if (!normalizedQuery) {
+      return [];
+    }
+
+    const keywords = normalizedQuery.split(/\s+/);
+
+    const queryBuilder = this.productsRepository
+      .createQueryBuilder('product')
+      .leftJoinAndSelect('product.inventory', 'inventory')
+      .select([
+        'product.id',
+        'product.title',
+        'product.description',
+        'product.price',
+        'product.originalPrice',
+        'product.productType',
+        'product.weight',
+        'product.caffeineLevel',
+        'product.flavorNotes',
+        'product.originCountry',
+        'product.ingredients',
+        'product.benefits',
+        'product.howToUse',
+        'product.recommended',
+        'product.createdAt',
+        'inventory.id',
+        'inventory.stock',
+        'inventory.reservedStock',
+      ])
+      .where('product.status = :status', {
+        status: ProductStatus.ACTIVE,
+      });
+
+    /**
+     * Match the complete query against the product title.
+     */
+    queryBuilder.andWhere(
+      `(
+      product.title ILIKE :searchTerm
+      OR similarity(product.title, :normalizedQuery) >= :similarityThreshold
+      OR ${keywords
+        .map((_, index) => {
+          const parameterName = `keyword${index}`;
+
+          return `(
+            product.title ILIKE :${parameterName}
+            OR product.description ILIKE :${parameterName}
+            OR product.originCountry ILIKE :${parameterName}
+            OR product.flavorNotes ILIKE :${parameterName}
+            OR product.ingredients ILIKE :${parameterName}
+            OR product.benefits ILIKE :${parameterName}
+            OR product.howToUse ILIKE :${parameterName}
+          )`;
+        })
+        .join(' OR ')}
+    )`,
+      {
+        searchTerm: `%${normalizedQuery}%`,
+        normalizedQuery,
+        similarityThreshold: 0.3,
+        ...Object.fromEntries(
+          keywords.map((keyword, index) => [`keyword${index}`, `%${keyword}%`]),
+        ),
+      },
+    );
+
+    /**
+     * Rank results by title similarity and recommendation status.
+     */
+    queryBuilder
+      .addSelect(
+        'similarity(product.title, :normalizedQuery)',
+        'title_similarity',
+      )
+      .orderBy('title_similarity', 'DESC')
+      .addOrderBy('product.recommended', 'DESC')
+      .addOrderBy('product.createdAt', 'DESC')
+      .take(5);
+
+    return queryBuilder.getMany();
+  }
+
+  async findAllForSupportChat(): Promise<Product[]> {
+    const products = await this.productsRepository
+      .createQueryBuilder('product')
+      .leftJoinAndSelect('product.inventory', 'inventory')
+      .select([
+        'product.id',
+        'product.title',
+        'product.description',
+        'product.price',
+        'product.originalPrice',
+        'product.productType',
+        'product.weight',
+        'product.caffeineLevel',
+        'product.flavorNotes',
+        'product.originCountry',
+        'product.ingredients',
+        'product.benefits',
+        'product.howToUse',
+        'product.recommended',
+        'product.createdAt',
+        'inventory.id',
+        'inventory.stock',
+        'inventory.reservedStock',
+      ])
+      .where('product.status = :status', {
+        status: ProductStatus.ACTIVE,
+      })
+      .orderBy('product.recommended', 'DESC')
+      .addOrderBy('product.createdAt', 'DESC')
+      .getMany();
+
+    return products;
+  }
+  /**
+   * ------------------------------------------------------------------------
+   * Find Products By IDs For Support Chat
+   * ------------------------------------------------------------------------
+   *
+   * Retrieves active products by their identifiers for conversational
+   * product context resolution.
+   *
+   * Responsibilities:
+   *
+   * - Retrieve products using their UUIDs.
+   * - Include inventory information.
+   * - Exclude inactive and soft-deleted products.
+   * - Preserve the requested product order.
+   *
+   * @param productIds Product identifiers referenced in the conversation.
+   * @returns Active products with their inventory information.
+   * ------------------------------------------------------------------------
+   */
+  async findProductsByIdsForSupportChat(
+    productIds: string[],
+  ): Promise<Product[]> {
+    if (productIds.length === 0) {
+      return [];
+    }
+
+    const uniqueProductIds = [...new Set(productIds)];
+
+    const products = await this.productsRepository
+      .createQueryBuilder('product')
+      .leftJoinAndSelect('product.inventory', 'inventory')
+      .select([
+        'product.id',
+        'product.title',
+        'product.description',
+        'product.price',
+        'product.originalPrice',
+        'product.productType',
+        'product.weight',
+        'product.caffeineLevel',
+        'product.flavorNotes',
+        'product.originCountry',
+        'product.ingredients',
+        'product.benefits',
+        'product.howToUse',
+        'product.recommended',
+        'product.createdAt',
+        'inventory.id',
+        'inventory.stock',
+        'inventory.reservedStock',
+      ])
+      .where('product.id IN (:...productIds)', {
+        productIds: uniqueProductIds,
+      })
+      .andWhere('product.status = :status', {
+        status: ProductStatus.ACTIVE,
+      })
+      .getMany();
+
+    const productsById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+
+    return uniqueProductIds
+      .map((productId) => productsById.get(productId))
+      .filter((product): product is Product => product !== undefined);
+  }
+
+  /**
+   * ------------------------------------------------------------------------
    * Find Seller Products
    * ------------------------------------------------------------------------
    *
@@ -407,14 +681,29 @@ export class ProductService {
   /**
    * Updates the selling price of a product after
    * a product discount has been applied.
+   *
+   * The discounted price must be a valid non-negative number.
+   * A zero price is allowed for fully discounted products.
    */
   async applyDiscountedPrice(
     productId: string,
     discountedPrice: string,
   ): Promise<void> {
+    const normalizedPrice = discountedPrice.trim();
+    const numericPrice = Number(normalizedPrice);
+
+    // Reject empty, negative, and non-finite discounted prices.
+    if (
+      normalizedPrice.length === 0 ||
+      !Number.isFinite(numericPrice) ||
+      numericPrice < 0
+    ) {
+      throw new BadRequestException('Invalid discounted price.');
+    }
+
     const product = await this.findProductOrFail(productId);
 
-    product.price = Number(discountedPrice);
+    product.price = numericPrice;
 
     await this.productsRepository.save(product);
   }
@@ -541,10 +830,15 @@ export class ProductService {
     quantity: number,
   ): Promise<Product> {
     /**
-     * Quantity must always be positive.
+     * Quantity must be a positive safe integer.
+     *
+     * Fractional, infinite, NaN, zero, and negative values
+     * are not valid product quantities.
      */
-    if (quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than zero.');
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new BadRequestException(
+        'Quantity must be a positive safe integer.',
+      );
     }
 
     /**

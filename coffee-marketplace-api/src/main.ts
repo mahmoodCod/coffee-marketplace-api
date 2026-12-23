@@ -8,9 +8,13 @@ import { AppModule } from './app.module';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { GlobalValidationPipe } from './common/pipes/validation.pipe';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+
+  // Parse incoming cookies and expose them through request.cookies.
+  app.use(cookieParser());
 
   /**
    * Global Validation
@@ -56,7 +60,7 @@ async function bootstrap() {
    * Bind on 0.0.0.0 so the API is reachable from outside the container.
    * PORT is injected by Docker Compose / the host environment.
    */
-  const port = Number(process.env.PORT || 3000);
+  const port = Number(process.env.PORT || 3001);
   await app.listen(port, '0.0.0.0');
 
   console.log(`🚀 Server running: http://localhost:${port}`);

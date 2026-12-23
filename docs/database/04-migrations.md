@@ -38,6 +38,9 @@
 18. Create articles table.
 19. Create article_products table.
 
+20. Create support_chat_guest_identities table.
+21. Create support_chat_conversations table.
+
 ----------------------------------------
 
 ## Constraints and Indexes

@@ -36,6 +36,8 @@
 
 - Review
 - Notification
+- Support conversation
+- Guest identity (anonymous support visitor; token hash only)
 
 ---------------------------
 
