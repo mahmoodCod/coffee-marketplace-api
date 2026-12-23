@@ -1,6 +1,6 @@
 {
-    "schemaVersion": 1,
-    "label": "tests",
-    "message": "waiting for CI",
-    "color": "lightgrey"
+  "schemaVersion": 1,
+  "label": "tests",
+  "message": "1078/1078 passed",
+  "color": "success"
 }
