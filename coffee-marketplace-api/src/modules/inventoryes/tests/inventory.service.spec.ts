@@ -453,6 +453,26 @@ describe('InventoryService', () => {
         ),
       ).rejects.toThrow();
     });
+
+    it('should propagate repository save errors', async () => {
+      const databaseError = new Error('Inventory update failed');
+
+      const inventory = {
+        id: 'inventory-id',
+        stock: 50,
+        reservedStock: 10,
+        product: { id: 'product-id' },
+      } as Inventory;
+
+      inventoriesRepository.findOne!.mockResolvedValue(inventory);
+      inventoriesRepository.save!.mockRejectedValue(databaseError);
+
+      await expect(
+        service.updateInventory('product-id', { stock: 100 }),
+      ).rejects.toThrow(databaseError);
+
+      expect(inventoriesRepository.save).toHaveBeenCalledWith(inventory);
+    });
   });
 
   /**
@@ -944,6 +964,28 @@ describe('InventoryService', () => {
 
         expect(inventoriesRepository.save).not.toHaveBeenCalled();
       });
+
+      it('should propagate repository save errors', async () => {
+        const databaseError = new Error('Stock decrease failed');
+
+        const inventory = {
+          id: 'inventory-id',
+          stock: 100,
+          reservedStock: 10,
+          product: { id: 'product-id' },
+        } as Inventory;
+
+        jest.spyOn(service, 'findByProductId').mockResolvedValue(inventory);
+
+        inventoriesRepository.save!.mockRejectedValue(databaseError);
+
+        await expect(service.decreaseStock('product-id', 20)).rejects.toThrow(
+          databaseError,
+        );
+
+        expect(inventory.stock).toBe(80);
+        expect(inventoriesRepository.save).toHaveBeenCalledWith(inventory);
+      });
     });
 
     /**
@@ -1128,6 +1170,28 @@ describe('InventoryService', () => {
          * when the quantity is negative.
          */
         expect(inventoriesRepository.save).not.toHaveBeenCalled();
+      });
+
+      it('should propagate repository save errors', async () => {
+        const databaseError = new Error('Stock increase failed');
+
+        const inventory = {
+          id: 'inventory-id',
+          stock: 50,
+          reservedStock: 5,
+          product: { id: 'product-id' },
+        } as Inventory;
+
+        jest.spyOn(service, 'findByProductId').mockResolvedValue(inventory);
+
+        inventoriesRepository.save!.mockRejectedValue(databaseError);
+
+        await expect(service.increaseStock('product-id', 20)).rejects.toThrow(
+          databaseError,
+        );
+
+        expect(inventory.stock).toBe(70);
+        expect(inventoriesRepository.save).toHaveBeenCalledWith(inventory);
       });
     });
   });
