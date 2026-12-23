@@ -50,13 +50,18 @@ jobs:
         run: npx prettier --check "src/**/*.ts"
         continue-on-error: true
 
+  
   # ============================================
-  # 2️⃣ تست‌های واحد (Unit Tests)
+  # 2️⃣ Unit Tests + Dynamic Test Badge
   # ============================================
   unit-tests:
     name: 🧪 Unit Tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    permissions:
+      contents: write
+
     needs: code-quality
 
     defaults:
@@ -66,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [ '22' ]
+        node-version: ['22']
 
     steps:
       - name: Checkout repository
@@ -76,17 +81,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-          cache: 'npm'
-          cache-dependency-path: 'coffee-marketplace-api/package-lock.json'
+          cache: npm
+          cache-dependency-path: coffee-marketplace-api/package-lock.json
 
       - name: Install dependencies
         run: npm ci --prefer-offline --no-audit
 
       - name: Run unit tests with coverage
-        run: npm run test:cov -- --passWithNoTests
+        run: npm run test:cov -- --passWithNoTests --json --outputFile=coverage/test-results.json
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v5
         if: always()
         with:
           files: ./coffee-marketplace-api/coverage/lcov.info
@@ -102,6 +107,74 @@ jobs:
           name: coverage-report-${{ matrix.node-version }}
           path: coffee-marketplace-api/coverage/
           retention-days: 7
+
+      # Generate the badge from the actual Jest test results.
+      - name: Generate test badge data
+        if: always()
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const reportPath = path.join(
+            process.cwd(),
+            'coverage',
+            'test-results.json',
+          );
+
+          if (!fs.existsSync(reportPath)) {
+            console.error('Jest JSON report was not generated.');
+            process.exit(1);
+          }
+
+          const report = JSON.parse(
+            fs.readFileSync(reportPath, 'utf8'),
+          );
+
+          const passed = report.numPassedTests ?? 0;
+          const failed = report.numFailedTests ?? 0;
+          const total = report.numTotalTests ?? 0;
+
+          const badge = {
+            schemaVersion: 1,
+            label: 'tests',
+            message: `${passed}/${total} passed`,
+            color: failed === 0 ? 'success' : 'critical',
+          };
+
+          const badgeDirectory = path.resolve(
+            process.cwd(),
+            '..',
+            'badges',
+          );
+
+          fs.mkdirSync(badgeDirectory, { recursive: true });
+
+          fs.writeFileSync(
+            path.join(badgeDirectory, 'tests.json'),
+            JSON.stringify(badge, null, 2) + '\n',
+          );
+
+          console.log(
+            `Test badge generated: ${passed}/${total} passed, ${failed} failed`,
+          );
+          NODE
+
+      # Publish the updated badge only from the main branch.
+      - name: Commit updated test badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add ../badges/tests.json
+
+          if ! git diff --cached --quiet; then
+            git commit -m "ci: update test count badge [skip ci]"
+            git push
+          else
+            echo "Test badge is already up to date."
+          fi
 
   # ============================================
   # 4️⃣ بیلد پروژه
