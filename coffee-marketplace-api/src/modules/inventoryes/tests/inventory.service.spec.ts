@@ -601,6 +601,167 @@ describe('InventoryService', () => {
       expect(inventoriesRepository.save).not.toHaveBeenCalled();
     });
 
+    it('should update seller inventory successfully', async () => {
+      const productId = 'product-id';
+      const sellerId = 'seller-id';
+
+      const inventory = {
+        id: 'inventory-id',
+        stock: 50,
+        reservedStock: 10,
+        product: { id: productId },
+        createdAt: new Date('2026-01-01'),
+        updatedAt: new Date('2026-01-02'),
+      } as Inventory;
+
+      productRepository.findOne!.mockResolvedValue({
+        id: productId,
+        seller: { id: sellerId },
+      } as Product);
+
+      inventoriesRepository.findOne!.mockResolvedValue(inventory);
+
+      inventoriesRepository.save!.mockImplementation(
+        async (entity) =>
+          ({
+            ...entity,
+          }) as Inventory,
+      );
+
+      const result = await service.updateSellerInventory(productId, sellerId, {
+        stock: 100,
+      });
+
+      expect(productRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          id: productId,
+          seller: { id: sellerId },
+        },
+      });
+
+      expect(inventoriesRepository.save).toHaveBeenCalledWith(inventory);
+
+      expect(result).toEqual({
+        id: 'inventory-id',
+        productId,
+        stock: 100,
+        reservedStock: 10,
+        createdAt: inventory.createdAt,
+        updatedAt: inventory.updatedAt,
+      });
+    });
+
+    it('should create inventory when seller product has no inventory', async () => {
+      const productId = 'product-id';
+      const sellerId = 'seller-id';
+
+      const inventory = {
+        id: 'inventory-id',
+        stock: 0,
+        reservedStock: 0,
+        product: { id: productId },
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as Inventory;
+
+      productRepository.findOne!.mockResolvedValue({
+        id: productId,
+        seller: { id: sellerId },
+      } as Product);
+
+      inventoriesRepository
+        .findOne!.mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(inventory);
+
+      inventoriesRepository.create!.mockReturnValue(inventory);
+      inventoriesRepository.save!.mockResolvedValue(inventory);
+
+      const result = await service.updateSellerInventory(productId, sellerId, {
+        stock: 25,
+      });
+
+      expect(inventoriesRepository.create).toHaveBeenCalledWith({
+        product: { id: productId },
+        stock: 0,
+        reservedStock: 0,
+      });
+
+      expect(inventoriesRepository.save).toHaveBeenCalledTimes(2);
+      expect(result.stock).toBe(25);
+    });
+
+    it('should reject an empty seller inventory update', async () => {
+      await expect(
+        service.updateSellerInventory('product-id', 'seller-id', {}),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(productRepository.findOne).not.toHaveBeenCalled();
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should reject reserved stock greater than total stock', async () => {
+      const inventory = {
+        id: 'inventory-id',
+        stock: 10,
+        reservedStock: 5,
+        product: { id: 'product-id' },
+      } as Inventory;
+
+      productRepository.findOne!.mockResolvedValue({
+        id: 'product-id',
+        seller: { id: 'seller-id' },
+      } as Product);
+
+      inventoriesRepository.findOne!.mockResolvedValue(inventory);
+
+      await expect(
+        service.updateSellerInventory('product-id', 'seller-id', {
+          reservedStock: 20,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should propagate product repository errors', async () => {
+      const databaseError = new Error('Product lookup failed');
+
+      productRepository.findOne!.mockRejectedValue(databaseError);
+
+      await expect(
+        service.updateSellerInventory('product-id', 'seller-id', {
+          stock: 100,
+        }),
+      ).rejects.toThrow(databaseError);
+
+      expect(inventoriesRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should propagate inventory save errors', async () => {
+      const databaseError = new Error('Inventory update failed');
+
+      const inventory = {
+        id: 'inventory-id',
+        stock: 50,
+        reservedStock: 10,
+        product: { id: 'product-id' },
+      } as Inventory;
+
+      productRepository.findOne!.mockResolvedValue({
+        id: 'product-id',
+        seller: { id: 'seller-id' },
+      } as Product);
+
+      inventoriesRepository.findOne!.mockResolvedValue(inventory);
+      inventoriesRepository.save!.mockRejectedValue(databaseError);
+
+      await expect(
+        service.updateSellerInventory('product-id', 'seller-id', {
+          stock: 100,
+        }),
+      ).rejects.toThrow(databaseError);
+    });
+
     /**
      * ------------------------------------------------------------------------
      * decreaseStock Tests
